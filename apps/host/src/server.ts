@@ -8383,6 +8383,7 @@ export function createApp(
                   : {}),
               },
               null,
+              "list_native_sessions",
             );
             const isDiskFast = DISK_NATIVE_SESSION_EXECUTORS.has(a.id);
             const timeoutMs = isDiskFast

@@ -339,6 +339,7 @@ export class AuthResolver {
       model?: string | null | undefined;
     },
     adoption: LibraryAdoption | null,
+    purpose: "launch" | "list_native_sessions" = "launch",
   ): ResolvedAgentLaunchAuth {
     const env: Record<string, string> = {};
     const extraArgs: string[] = [];
@@ -402,10 +403,11 @@ export class AuthResolver {
         if (target.authBindingOverride?.kind === "isolated_profile") checkRevision(profile);
         const account = profile.lastAccountSummary;
         if (
-          profile.loginUnconfirmed ||
-          account?.status === "invalid" ||
-          account?.status === "expired" ||
-          (account?.expiresAt != null && account.expiresAt <= Date.now())
+          purpose === "launch" &&
+          (profile.loginUnconfirmed ||
+            account?.status === "invalid" ||
+            account?.status === "expired" ||
+            (account?.expiresAt != null && account.expiresAt <= Date.now()))
         ) {
           throw new AgentError("auth_required", "Sign in to the selected isolated account again.");
         }
