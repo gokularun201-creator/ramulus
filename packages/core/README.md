@@ -2,6 +2,10 @@
 
 [简体中文](README.zh-CN.md)
 
+The native contracts distinguish connected Android transports, saved AVDs and iOS simulators. The optional `androidApi` field carries the API level of a matched emulator when known. Install plans enumerate supported packages. An in-progress receipt can identify the current component. Device actions and installer requests are strict unions with a Host instance and command ID. The optional `simulatorInput` field distinguishes available AXe, setup and incompatible installations. Missing capability means view only. Simulator taps and swipes carry `frame` dimensions in screenshot pixels. Android keeps its existing payload.
+
+`NativeCliId` lists the tool IDs supported in Skill frontmatter. `NativeCliReport` contains discovery results and declaring Skill names. Commands, arguments, paths and URLs cannot be registered by a Skill.
+
 The [AI account center](../../docs/en/product/ai-account-center.md) uses `effectiveAccountBinding` and `planAccountPool` for deterministic previews and assignment. Both functions consume caller-supplied data and have no side effects.
 
 The optional `UsageExecutorQuota.gateway` field carries an opaque key and the gateway origin. The key distinguishes endpoint and credential pairs. Only the default local Magpie endpoint can carry the `local_magpie` management hint. A client that lacks the hint keeps manual recovery. No field grants permission to launch an application or pin an upstream account.

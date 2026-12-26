@@ -2,6 +2,10 @@
 
 [English](README.md)
 
+原生工具契约区分已连接的 Android 设备、已保存的 AVD 和 iOS 模拟器。核实模拟器身份并能确定 API 级别时，通过可选字段 `androidApi` 返回该值。安装计划列出可用软件包。操作进行中的回执可以标明当前组件。设备操作和安装请求由严格的联合类型约束，并携带 Host 实例和命令标识。可选字段 `simulatorInput` 区分 AXe 可用、待安装和不兼容三种状态，缺失时模拟器仅可查看。模拟器点击和滑动携带截图的像素尺寸 `frame`，Android 保留原有请求格式。
+
+`NativeCliId` 定义 Skill 元数据中可声明的工具标识，`NativeCliReport` 包含检测结果与声明工具的 Skill 名称。Skill 无法注册命令、参数、路径或网址。
+
 [AI 账号中心](../../docs/zh-CN/product/ai-account-center.md)使用 `effectiveAccountBinding` 和 `planAccountPool` 预览及分配账号。两个函数仅读取调用方传入的数据，不写入状态。
 
 `UsageExecutorQuota.gateway` 为可选字段，包含用于区分端点和凭据组合的不透明标识，以及网关的源地址。只有默认本地 Magpie 端点可携带 `local_magpie` 管理提示。未收到提示的客户端保留手动恢复。任何字段都不授予启动应用或固定上游账号的权限。

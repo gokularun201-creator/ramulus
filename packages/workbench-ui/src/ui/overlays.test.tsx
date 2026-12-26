@@ -414,6 +414,31 @@ describe("OverlayProvider toast lifecycle and stacking", () => {
 });
 
 describe("Popover scrolling and placement", () => {
+  it("clears a context menu when its tab hides without collapsing the disclosure", async () => {
+    const { api } = mountOverlays();
+    const panel = document.createElement("div");
+    panel.dataset.tabPanel = "chat";
+    const anchor = document.createElement("button");
+    anchor.setAttribute("aria-expanded", "true");
+    panel.append(anchor);
+    document.body.append(panel);
+    try {
+      act(() => {
+        api.menu(anchor, [{ label: "Archive" }], { point: { x: 30, y: 40 } });
+      });
+      expect(screen.getByRole("menuitem")).toBeTruthy();
+      expect(anchor.dataset.contextMenuOpen).toBe("true");
+      await act(async () => {
+        panel.dataset.inactive = "true";
+      });
+      expect(screen.queryByRole("menuitem")).toBeNull();
+      expect(anchor.dataset.contextMenuOpen).toBeUndefined();
+      expect(anchor.getAttribute("aria-expanded")).toBe("true");
+    } finally {
+      panel.remove();
+    }
+  });
+
   it.each([
     { tier: null, change: "hide" },
     { tier: "mobile", change: "hide" },

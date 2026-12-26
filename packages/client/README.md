@@ -2,6 +2,10 @@
 
 [简体中文](README.zh-CN.md)
 
+The optional `HostClient.nativeDevices` API lists devices, retrieves binary frames and bounded logs, and submits a typed operation. Recover an interrupted submission through `result` with the original instance and command ID. Do not automatically retry input. Passing the previous screen Blob for the same device lets the Host answer with 204 for an unchanged frame. The client tracks digests by weak reference and reuses the supplied Blob. Enable Simulator input only for `simulatorInput: "axe"`. Send taps and swipes with the displayed frame’s original pixel dimensions. Leave conversion to the Host.
+
+`HostClient.getNativeCliTools` requests a typed `NativeCliReport` for the current operator. Callers can distinguish an unavailable method or older Host (404) from an access restriction (403).
+
 The [AI account center](../../docs/en/product/ai-account-center.md) scopes cached observations by Host and authorization. After a lost response to a binding, pool or shared login change, the SDK checks the original command receipt and reads back the resource.
 
 [Trusted device management](../../docs/en/architecture/remote-device-access.md) — Use the selected Host’s `deviceGrant` and `deviceManagement` for paired device actions. Recover uncertain writes by receipt ID and index. The local owner uses `deviceAccess.reviewManagement` for enrollment decisions.

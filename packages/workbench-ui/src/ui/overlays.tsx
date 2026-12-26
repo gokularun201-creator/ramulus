@@ -546,6 +546,7 @@ function Popover({ entry, close, zIndex }: { entry: PopEntry; close: (silent?: b
     const ro = new ResizeObserver(() => reposition(false));
     let panelObserver: MutationObserver | undefined;
     const bindAnchor = (node: HTMLElement) => {
+      if (!node.isConnected) return;
       const panel = node.closest<HTMLElement>("[data-tab-panel]");
       if (panel) {
         const tabKey = panel.dataset.tabPanel;
@@ -554,14 +555,21 @@ function Popover({ entry, close, zIndex }: { entry: PopEntry; close: (silent?: b
         });
         panelObserver.observe(panel, { attributes: true, attributeFilter: ["data-inactive", "data-tab-panel"] });
       }
-      if (opts.point || !node.isConnected) return;
+      // A context menu can originate on a disclosure. Preserve its expanded state.
+      if (opts.point) {
+        if (opts.role === "menu") node.dataset.contextMenuOpen = "true";
+        return;
+      }
       node.setAttribute("aria-expanded", "true");
       node.closest(".row")?.classList.add("menu-open");
       ro.observe(node);
     };
     const unbindAnchor = (node: HTMLElement) => {
       panelObserver?.disconnect();
-      if (opts.point) return;
+      if (opts.point) {
+        if (opts.role === "menu") delete node.dataset.contextMenuOpen;
+        return;
+      }
       ro.unobserve(node);
       if (node.isConnected) {
         node.setAttribute("aria-expanded", "false");
