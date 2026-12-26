@@ -2,6 +2,10 @@
 
 [English](README.md)
 
+可选的 `HostClient.nativeDevices` 接口提供设备列表、二进制画面、限量日志和类型化操作。提交中断时使用原实例与命令标识调用 `result` 查询结果，不自动重试输入。传入同一台设备的上一帧 Blob 后，若画面无变化，Host 可返回 204。客户端以弱引用跟踪摘要并复用传入的 Blob。仅当 `simulatorInput` 为 `axe` 时开启模拟器输入。点击和滑动携带当前画面的原始像素尺寸，由 Host 换算坐标。
+
+管理会话通过 `HostClient.getNativeCliTools` 获取类型化的 `NativeCliReport`。调用方可区分方法缺失、旧版 Host（404）和权限不足（403）。
+
 [受信设备管理](../../docs/zh-CN/architecture/remote-device-access.md) — 配对设备通过目标主机的 `deviceGrant` 和 `deviceManagement` 操作，结果不明时按回执编号与索引核对。本机机主通过 `deviceAccess.reviewManagement` 处理登记请求。
 
 `@ramulus/client/release-policy` 入口不携带凭据，限制公开策略响应的大小。原生客户端按来源在本地保存通过验签的策略和灰度分组，交接安装前重新验签。参见[跨端发布](../../docs/zh-CN/engineering/releases.md#跨端发布修复)。获取策略时若收到 502、503 或 504，可在原超时期限内重试一次，默认等待 250 毫秒。若响应指定了 `Retry-After`，仅当值为 0 或 1 秒时按指定时间重试。
@@ -13,6 +17,8 @@ Node 对等 Host 通过 `RouteFetch.nativeDirect` 复用浏览器的候选交换
 应用直连通道必须先通过 Host 签名身份、运行实例和设备授权检查。支持多路复用回显时，SDK 在 100 毫秒后测量一次回显。如果只有初始签名请求超过时延门槛，再等 100 毫秒测量一次回显。此时两次回显都要符合门槛，并用于计算初始往返时间和抖动。等待写请求时如果换上更快的备用路径，时延门槛随之收紧。缺少多路复用回显能力时，仍使用两次签名检查。UDP 对等中继继续要求三次配对回显都通过。
 
 ICE 短暂断开时，备用路径接管新请求，事件流从上次应用的游标恢复。SDK 保留原通道最多六秒，明确失败或关闭时立即释放。正在处理请求的通道回显停滞且备用路径经验证更快时，也可保留原通道。切回前须重新验证签名、速度和待处理写入。单次空闲回显超时可以用一次签名检查确认。后台暂停探测。
+
+`HostSourceSummary.directDiagnostics.stage` 报告持续至少 500 毫秒的直连步骤、超时发生的步骤或通道恢复状态。进度更新不会触发切路。其他 Host 连续 60 秒没有可见标签页和正在观察的 Agent 时，可报告 `idle` 并暂停重试倒计时。`HostDirectory.retryDirect(key)` 只唤醒指定的 Host，重新计算空闲时间，复用正在进行的握手。取消或达到 15 秒协商时限时，调用方无需等待迟到的底层响应。
 
 若双方各自在同一个本地 UDP 端点上都观察到不同的外部映射，SDK 会提前协商可用的 Peer Relay，保留原 ICE 检查，跳过推测性的 3.2 秒重试。隐藏的地址和端口不足以判断映射类型。调用 `notifyNetworkChange()` 或通过 `setNetworkType()` 报告网络切换时，SDK 在 150 毫秒内合并连续通知，清除旧的退避和传输样本。未完成的候选收集会取消，重新拨号前检查授权。在线时先探测使用中的数据通道，已连接的备用 WebSocket 也会独立接受检查。
 
@@ -239,6 +245,8 @@ Companion 详情订阅跟踪每个 Companion 的消息、触发器运行、通�
 
 通过 WebSocket 或有序的 WebRTC 控制通道发送实时协同麦克风输入时，`sendControl` 在传输层将数据包放入队列后返回。队列字节数加上编码后的音频超过 16 KiB 时会拒绝该包。发送失败时应停止采集并丢弃待发语音。关闭和停止操作仍然可用。
 
+在实时操作模式下临时输入时，调用 `takeControl(sessionId, signal, { liveGesture: true })`，输入结束后释放返回的租约。SDK 将该选项转交归属 Host。旧版 Host 可能忽略查询参数，发起操作的查看器仍会主动释放租约。显式接管沿用原来的双参数调用。
+
 实时协同客户端保留归属 Host 范围内的 `sessionId`，并使用 `startLiveLoop` 返回的 `liveRunId`。标准模式通过带有 `computerSessionId` 和 `computerLiveRunId` 的 `agent.create` 或 `agent.send` 提交指令。实时模式通过 `sendLiveInstruction` 提交指令，重试时沿用原命令标识。文字和音频不会降级到其他 Host。旧 Host 缺少运行标识时，实时任务提交不可用。切换目标后需要新的串流票据。音频使用经过鉴权的电脑控制通道，连接中断时关闭。
 
 报告 `vad_speech_onset` 时，`triggerBargeIn` 可通过第四个参数传入 `{ liveRunId, pendingCommandId? }`。标准模式指令仍在等待回执时，传入原命令标识。两种 Host 目录调用方式都会将这两个标识原样转交会话所属的 Host。旧版 Host 忽略新增字段，无法区分晚到的旧命令和新指令。
@@ -252,6 +260,8 @@ Companion 详情订阅跟踪每个 Companion 的消息、触发器运行、通�
 位于网络路由上或启用了播放反馈的直连 WebSocket 查看器会协商 `ramulus-computer-flow-v1` 并批量确认已消费媒体。`getPlaybackFpsLimit` 可在确认中携带当前显示帧率上限。自动路由在回环地址（包括经验证的直连回环地址）上优先使用二进制流。若同源 WebSocket 升级失败，客户端可降级打开 HTTP 流。Relay 读超时随入站字节动态续期，并在流停滞时取消读取器。
 
 `computer.connectStream` 通过可选的 `onStats` 管道指标暴露 macOS 采集帧率、编码提交帧率、编码完成帧率以及平均编码往返耗时；流本身的 `fps` 反映的是守护进程输出帧率。
+
+Computer 通过原生套接字的 `displayHz` 字段报告 60、90 或 120 Hz。标记为 `transferable` 的帧独占套接字缓冲区，接收端可将其转移给工作线程。其他视图需要先复制再转移。浏览器 WebSocket 播放默认按 60 Hz 启动，`getDisplayHz` 发生变化时发送 `display` 消息。浏览器 WebRTC 通过定期播放反馈报告刷新率。
 
 查看器通过在活跃控制传输上发送轻量回显包测量 RTT，并在探测过期或流重连时清空读数。回显请求绕过原生输入与辅助功能路径。已确认输入严格保持顺序。同一租约与几何纪元下，新的绝对指针动作可覆盖排队中的悬停事件。针对同一点且方向、滚轴、模式一致的滚轮事件，若能合并进单次原生滚轮动作，则会合批发送。
 

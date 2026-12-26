@@ -2,6 +2,10 @@
 
 [简体中文](README.zh-CN.md)
 
+The optional `HostClient.nativeDevices` API lists devices, retrieves binary frames and bounded logs, and submits a typed operation. Recover an interrupted submission through `result` with the original instance and command ID. Do not automatically retry input. Passing the previous screen Blob for the same device lets the Host answer with 204 for an unchanged frame. The client tracks digests by weak reference and reuses the supplied Blob. Enable Simulator input only for `simulatorInput: "axe"`. Send taps and swipes with the displayed frame’s original pixel dimensions. Leave conversion to the Host.
+
+`HostClient.getNativeCliTools` requests a typed `NativeCliReport` for the current operator. Callers can distinguish an unavailable method or older Host (404) from an access restriction (403).
+
 [Trusted device management](../../docs/en/architecture/remote-device-access.md) — Use the selected Host’s `deviceGrant` and `deviceManagement` for paired device actions. Recover uncertain writes by receipt ID and index. The local owner uses `deviceAccess.reviewManagement` for enrollment decisions.
 
 The `@ramulus/client/release-policy` entry reads bounded public policy responses without credentials. The native client retains its verified policy and rollout bucket in origin-local storage. Install handoff requires a fresh verification. [Release policy](../../docs/en/engineering/releases.md#roll-out-a-fix-across-clients) Policy reads can retry once on HTTP 502, 503 or 504 within the original deadline. The default wait is 250 ms. If the server sends `Retry-After`, only 0 or 1 second permits an immediate or delayed retry.
@@ -13,6 +17,8 @@ The SDK sends one candidate request at a time. New candidates can preempt an emp
 An application Direct channel must first pass signed Host identity, running instance and device authorization checks. With mux echo support, the SDK measures one echo after 100 ms. If the initial signed request alone misses the speed limit, one more echo 100 ms later can confirm the channel. Both echoes must meet the limit and supply the initial RTT and jitter in this case. A faster standby that takes over while a write is pending tightens the limit. The SDK retains the original two signed checks when mux echo support is absent. UDP Peer Relay still requires three successful paired echoes.
 
 On a transient ICE disconnect, new requests use the standby and events resume from the applied cursor. The SDK keeps the original channel for up to six seconds unless it fails or closes. It can also preserve a busy channel with a stalled echo when a verified faster standby takes over. Returning requires fresh signed verification, a speed check and waiting for pending write headers. An isolated idle echo timeout allows one signed check. Probing pauses in the background.
+
+`HostSourceSummary.directDiagnostics.stage` identifies setup steps lasting at least 500 ms, the step that timed out, or recovery of an interrupted channel. These updates leave the current route in place. After 60 seconds without a visible tab or an observed Agent, a sibling Host can report `idle` with no running retry countdown. `HostDirectory.retryDirect(key)` wakes just that Host for another idle window and joins any current attempt. Cancellation or the 15-second negotiation deadline releases the caller even if an underlying operation returns late.
 
 When each peer sees different external mappings for the same local UDP endpoint, the SDK starts eligible Peer Relay negotiation early, keeps ICE running and skips the speculative 3.2-second retry. Hidden addresses and ports alone cannot establish the mapping type. `notifyNetworkChange()` and a change reported by `setNetworkType()` coalesce over 150 ms and clear stale backoff and download samples. They cancel pending discovery and check authorization before the next dial. While online, the SDK checks the active channel and independently probes an already connected standby WebSocket.
 
@@ -239,6 +245,8 @@ When supported, `getAiVisionFrame` includes `captureMetrics`. Live status expose
 
 For Live microphone input over WebSocket or an ordered WebRTC control channel, `sendControl` resolves when the transport queues a packet. If the queued bytes plus the encoded audio exceed 16 KiB, it rejects that packet. Stop capture and discard unsent speech on failure. Close and stop controls remain available.
 
+For temporary human input in Live Act, call `takeControl(sessionId, signal, { liveGesture: true })` and release the returned lease when input ends. The SDK forwards this option to the owning Host. Older Hosts can ignore the query parameter, so the originating viewer still releases its own lease. Use the existing two-argument call for explicit takeover.
+
 Live clients keep `sessionId` scoped to the owning Host and use the opaque `liveRunId` returned by `startLiveLoop`. Standard instructions use `agent.create` or `agent.send` with `computerSessionId` and `computerLiveRunId`. Realtime instructions use `sendLiveInstruction` with the original command ID on retries. Text and audio never fall back to a different Host. A missing run ID on an older Host leaves Live task submission unavailable. After a target change, reconnect with a fresh stream ticket. Audio uses the authenticated Computer control channel and closes on interruption of the connection.
 
 For `vad_speech_onset`, `triggerBargeIn` accepts an optional fourth argument `{ liveRunId, pendingCommandId? }`. Use the original command ID while a Standard instruction awaits its receipt. Both directory routes forward these opaque values to the session owner. Older Hosts ignore the extra fields and cannot distinguish an overtaken command from a new instruction.
@@ -252,6 +260,8 @@ Check `(await client.computer.status()).capabilities.targetedRecording` before r
 Direct WebSocket viewers on network routes or with playback feedback negotiate `ramulus-computer-flow-v1` and acknowledge consumed media in batches. `getPlaybackFpsLimit` can include a current display limit in the acknowledgment. Automatic routing prefers the binary stream on loopback, including a verified direct loopback address. If the same-origin WebSocket upgrade fails, the client can open the HTTP stream. The Relay read deadline follows incoming bytes and cancels the reader when the stream stalls.
 
 `computer.connectStream` exposes macOS capture rate, encoder submission rate, completed encode rate and mean encoder turnaround through the optional `onStats` pipeline metrics. The stream's `fps` measures daemon output.
+
+Computer reports 60, 90 or 120 Hz through the native socket's `displayHz` field. A frame marked `transferable` owns its socket buffer, which the receiver may transfer to a worker. Copy other views before transferring them. Browser WebSocket playback sends a `display` message when `getDisplayHz` changes from the initial 60 Hz. Browser WebRTC reports its rate in periodic presentation feedback.
 
 The Viewer measures RTT with a small echo on the active control transport and clears the reading when a probe expires or the stream reconnects. The echo bypasses native input and accessibility work. Confirmed input stays ordered. A queued hover can be superseded by a newer absolute pointer action with the same lease and geometry epoch. Wheel events can share a batch when they target the same point, use the same scroll axis, direction, and mode, and fit within one native wheel action.
 

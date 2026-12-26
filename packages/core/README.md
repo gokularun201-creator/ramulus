@@ -2,6 +2,10 @@
 
 [简体中文](README.zh-CN.md)
 
+The native contracts distinguish connected Android transports, saved AVDs and iOS simulators. The optional `androidApi` field carries the API level of a matched emulator when known. Install plans enumerate supported packages. An in-progress receipt can identify the current component. Device actions and installer requests are strict unions with a Host instance and command ID. The optional `simulatorInput` field distinguishes available AXe, setup and incompatible installations. Missing capability means view only. Simulator taps and swipes carry `frame` dimensions in screenshot pixels. Android keeps its existing payload.
+
+`NativeCliId` lists the tool IDs supported in Skill frontmatter. `NativeCliReport` contains discovery results and declaring Skill names. Commands, arguments, paths and URLs cannot be registered by a Skill.
+
 [Trusted device management](../../docs/en/architecture/remote-device-access.md) — The optional `DeviceGrant.management` contract keeps trusted domains separate from pairing capabilities and maintenance. `ManagementRequest` and `ManagementReview` distinguish device tasks from owner decisions.
 
 The optional `wakeParent` field on `agent.delegate` and `assignment.apply` requests asynchronous follow-up. The Host records `Assignment.parentWake` as `armed` or `pending` for eligible requests. An absent field preserves the previous behavior. Pending follow-ups may carry `delegationUpdates` with assignment IDs, statuses and report IDs for batching.
@@ -152,11 +156,17 @@ Account summaries in `McpHealthReport` cover the server’s MCP OAuth accounts a
 
 [Browser streaming](src/browser-stream.ts) uses an eight-byte big-endian header followed by a JPEG. The header carries a 32-bit payload length and two 16-bit viewport dimensions in CSS pixels. Zero length signals a heartbeat. `BrowserFrameReader` accepts fragmented or consecutive packets and rejects payloads above 8 MiB before allocation. [Image probes](src/image-dimensions.ts) read the encoded size separately.
 
+The [viewer clock](src/viewer-timing.ts) keeps frame deadlines on the same cadence through small timing variations. It starts a fresh schedule after a stall or rate change. A complete single-frame WebSocket message can supply its payload directly to `BrowserFrameReader.pushMessage`. An immutable Desktop bridge read passed to `pushOwnedJpeg` keeps its header for forwarding. A split packet is assembled once. Callers must keep the backing buffer intact until all consumers finish.
+
+Desktop and Host use the same `BrowserFramePump` to retain just the newest pending image per connection. An upstream rate limit can disable local pacing while keeping backpressure handling. Only independently decodable images may enter this queue.
+
 `ComputerOpenSession` requires an existing target ID. `ComputerTargetKind` accepts windows and displays, and `BrowserBackendKind` identifies the Desktop bridge, headless CDP or an unavailable backend. Legacy `smart` input resolves to `background_only`. See [target selection and upgrades](../../docs/en/architecture/computer-control.md#target-selection-and-upgrades).
 
-Computer contracts include binary media framing and the direct WebSocket frame acknowledgment used to bound the receive window. An acknowledgment can carry the viewer's 60 or 90 FPS playback limit.
+Computer contracts include binary media framing and the direct WebSocket frame acknowledgment used to bound the receive window. A v1 acknowledgment can carry the viewer's 60 or 90 FPS playback limit. The native v2 socket accepts a 60, 90 or 120 Hz display rate.
 
 The Computer statistics envelope can carry capture and encoder measurements alongside the daemon's outgoing frame rate.
+
+A human `ComputerSession.controller` can include `liveGesture: true` for temporary Viewer input in Act. The lease ID still identifies the only writer. A missing flag keeps the original lease semantics.
 
 Only the Host sends `live.status.changed` on the session’s control channel. It carries no run ID, transcript or metrics. The viewer can refresh the current status with its own credentials.
 

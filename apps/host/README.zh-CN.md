@@ -2,6 +2,16 @@
 
 [English](README.md)
 
+仅管理会话可调用 `/api/system/cli/native/` 下的设备清单、画面与日志读取和显式操作接口。Host 复核当前目标并使用固定参数数组，画面与日志不进入持久事件。当前实例的有界内存回执用于恢复丢失的响应。重启后需重新检查设备或安装状态，不可重放结果未知的手势。
+
+在 macOS 上，Host 使用 Xcode 的 simctl 发现模拟器、管理开关机、读取日志，并提供备用截图路径。仅在读取画面时复用同一 Xcode 和设备集下已启动的 iOS 目标清单，最长 30 秒。每次截图仍需目标 UDID 对应的设备在线。输入前重新确认启动状态，使用可选的第三方工具 AXe。安装程序校验固定版本 AXe 2.3.0 通用包的摘要和发布者签名，通过后在私有命令目录中创建链接，不覆盖同名工具。使用自定义设备集时，两个工具都明确使用 `SIMULATOR_DEVICE_SET_PATH` 指定的绝对路径。Host 核对唯一活动屏幕和像素尺寸，将坐标转换为逻辑点，并将输入绑定到屏幕的编号与 UUID。回执仅确认操作已发出。丢失回执时禁止重放。
+
+选择模拟器后可复用经签名核验的 AXe 进程，按需截图并发送输入。每个 Host 最多保留两条管道，按可执行文件身份、Xcode、设备集和 UDID 隔离。每条管道同时只处理一条命令，闲置八秒后关闭。两次读取之间不会抓屏。对未旋转的单屏设备，抓屏前后核对屏幕身份。旋转后显式指定屏幕编号和 UUID。Host 校验返回的尺寸与 PNG 文件头，读取失败时改用 simctl。输入前始终重新核实已启动的 UDID，操作失败或结果未知时不会重放。
+
+在支持的系统上，Host 将官方 Android CLI 安装到 `runtimes/native/bin`，或使用 WinGet。SDK 组件通过 Android CLI 或 sdkmanager 安装，GitHub CLI 通过 Homebrew 或 WinGet 安装。Android 组合安装跳过已有命令，逐项验证新安装的组件。Host 子进程会在现有 PATH 之后查找所选 SDK 的 `platform-tools` 和 `emulator` 目录。优先采用指向绝对路径的 `ANDROID_HOME`，其次是 `ANDROID_SDK_ROOT`，最后使用系统默认位置。启动器支持 Apple 芯片和 Intel Mac、配有 `/usr/bin/curl` 的 Linux x64 和配有 WinGet 的 Windows x64。账号登录、许可确认、安装 Xcode 和选择系统镜像仍由用户完成。
+
+仅管理会话可访问 `GET /api/system/cli/native`。Host 检查 PATH、Android SDK 的 platform-tools 及当前选用的 Xcode 开发工具，只在 macOS 上运行带超时的系统查询。响应不含文件路径、凭据或设备标识。
+
 [受信设备管理](../../docs/zh-CN/architecture/remote-device-access.md) — 主机在提交受信操作前复核有效授权和目标。密钥库保存公钥凭证和有限的审计记录。以 `RAMULUS_DEVICE_MANAGEMENT=0` 重启可关闭受信管理并保留配对。
 
 已认证的非计量 Relay 会话启用穿透时，可在符合条件的附件和工作区预览区间 GET 上发送 `Want-Repr-Digest: sha-256=10`。Host 返回整个文件的 [RFC 9530 表示摘要](https://www.rfc-editor.org/rfc/rfc9530#section-3)。附件使用入库时的摘要。工作区预览按需从已授权的文件句柄分块读取，每块 64 KiB，发送前再次检查文件元数据和授权。普通读取不增加文件扫描。
@@ -10,7 +20,7 @@ Node Host 可在已认证的 WebSocket 身份应答中声明支持更小的上�
 
 自动模式下，已启用的 Node 对等 Host 通过 Relay 完成身份验证后，也可以主动建立 WebRTC 应用直连。「允许自动打洞直连」同时控制发起和接收。设备绑定和目标 Host 都须允许穿透。直连不要求 Relay 开启 UDP 监听。关闭穿透会终止数据通道，WebSocket 仍可用。普通直连使用配置的 STUN 列表，STUN 服务和配对端可能获知公网地址。
 
-支持增量交换候选的直连会复用同一组套接字，边收集候选边建立连接。Node Host 收到首个 STUN 映射后最多再等 40 毫秒，让其他接口加入初始描述。有可用的公网 IPv6 候选时，发起方或已看到对端 IPv6 候选的应答方最多再等 180 毫秒。其余 STUN 请求仍有 1.5 秒的收集窗口。旧版协商和专用 UDP 对等中继沿用各自的流程。
+支持增量交换候选时，Node Host 最多等待 1.5 秒生成初始描述。每个 STUN 查询从启动起最多等 3 秒，迟到的映射通过原套接字继续收集。收到首个映射后最多再等 40 毫秒，让其他接口加入初始描述。有可用的公网 IPv6 候选时，发起方或已看到对端 IPv6 候选的应答方最多再等 180 毫秒。各接口只在本次协商中共用系统 DNS 解析结果。旧版协商仍保留 1.5 秒的 STUN 窗口，专用 UDP 对等中继不使用公共 STUN 服务。
 
 主机进程检测到唤醒或网卡地址变化时，会通知已启用的对等连接。在每轮检查结束时，若有自动模式下经 Relay 连接的对等 Host 或符合条件的路径提示订阅者，3 秒后复查网卡，否则等待 15 秒。环境无法读取网卡信息时保留上一次结果。收到连续通知后，SDK 会合并探测，保留仍可用的数据通道和已发送的写请求。
 
@@ -196,6 +206,10 @@ Host SQLite 数据库（`host.db`，见 `src/storage/db.ts` 与 `src/storage/mig
 
 [浏览器视频发送端](src/browser/video.ts) 可在私网直连时将动态画面升级为 WebRTC。Host 从 `PATH` 查找支持 `libvpx` 的 `ffmpeg`。经票据认证的套接字负责视频生命周期、视口和输入。不支持升级时继续发送 JPEG。无需额外的信令接口或公网 ICE 服务器。
 
+Host 将各浏览器查看器的刷新率转发给对应的桌面推流连接。浏览器私网编码器初始上限为 60 FPS。接收端可通过 `rtc_playing` 报告 60、90 或 120 Hz。发送端最多保留三帧尚未完成编码的 JPEG，包含操作系统已接收的写入。RTP 时间戳按输入时间生成，避免编码耗时波动影响播放节奏。
+
+无头浏览器的查看器共用每次页面更新的 CDP 采集、JPEG 转换和 WebSocket 封包结果。Host 按各连接报告的刷新率发送，写入阻塞时只保留最新的一张待发 JPEG，运动停止后仍会送出末帧。如果 Chromium 在 80 毫秒内没有送来首帧，等待中的查看器会共用一次截图。收到实时画面或最后一位等待者断开后，取消补图。对于通过校验的桌面 JPEG 数据包，Host 可以沿用原帧头直接转发。视口尺寸需要修正时会重新封包。更新刷新率期间再次切换屏幕时，Host 会在桥接响应后同步最新值。遇到暂时性错误时，等一段时间后再由后续画面触发重试。
+
 Host 只接受当前原生会话的 `tasks.updated` 事件。任务 ID 可以跨回合保留，仍有任务的会话不会被当作空闲会话回收。关闭或切换会话、派生新 Agent 或重启恢复时会清除对应投影，不推断外部进程的最终结果。
 
 [远程浏览器](../../docs/zh-CN/architecture/browser.md) 的 `GET /api/browser/sessions/:id/stream-http` 要求请求来自已配对且具备会话读取权限的 Relay 设备。在非计量 Relay 上，CDP 订阅者共享页面采集，每个订阅最多保留一张待发送的 JPEG。撤销授权或将会话移至其他工作区会关闭串流。对于计量线路或不支持推流的驱动，Host 返回 `204`，客户端回退到截图。输入操作仍需单独授权。
@@ -336,7 +350,9 @@ Computer 媒体通道消费一次性 WebRTC 升级票据前核验当前设备授
 
 Host 在组合根中注册带版本的 Agent 与 Computer 扩展。在 macOS、Windows 与 Linux 上，内置的 Ramulus Computer 扩展（`id: "computer"`）连接到桌面端内嵌的 `ramulus-computer` 守护进程套接字（`RAMULUS_COMPUTER_SOCKET`），或按顺序解析 `RAMULUS_COMPUTER_BIN` / 仓库构建的 `native/computer` 二进制 / PATH 上对应渠道的命令（Nightly 使用 `ramulus-computer-nightly`，Stable 和 Beta 使用 `ramulus-computer`），并向已认证的本机操作者提供窗口查看器服务。详见 [Host 扩展](../../docs/zh-CN/architecture/host-extensions.md) 与 [Ramulus Computer 电脑控制体系](../../docs/zh-CN/architecture/computer-control.md)。
 
-底层 Computer 输入仅接受当前持有该会话控制租约的操作方。人类控制者需传入显式接管后获得的租约 ID；经授权的 Agent 在未传租约 ID 时，Host 会按既定策略自动代为申请。
+底层 Computer 输入仅接受当前持有该会话控制租约的操作方。人工操作需传入 Host 返回的租约 ID。经授权的 Agent 未传租约 ID 时，Host 会按既定策略自动代为申请。
+
+在实时操作模式下，用户可通过 `POST /api/computer/sessions/:id/lease?liveGesture=1` 在查看器中临时输入。人工输入优先于 Agent 操作，释放、断连或到期后结束。查看器无法通过续期将临时输入转为显式接管。等待交接、等待审批、已暂停或已有人工租约时，Host 会拒绝该请求。携带租约 ID 的物理抢占仅影响对应控制者，全局停止通知仍对所有目标生效。
 
 Computer 会话绑定已有目标。Host 不会在打开会话时创建屏幕或移动窗口，也不会把失效的目标恢复到其他显示器。参见[目标选择与升级](../../docs/zh-CN/architecture/computer-control.md#目标选择与升级)。
 
@@ -444,6 +460,8 @@ WebRTC 视频要求守护进程声明支持 H.264；仅支持无损帧的守护�
 打开草稿、回到应用或打开 Agent 选择器时，客户端可请求 `POST /api/executors/refresh?changes=1`。Host 比对可执行文件路径和文件元数据，只对安装有变化或等待登录的执行器发起原生检查。接口立即返回，结果通过 `executors.updated` 推送。客户端和 Host 均合并两秒内的重复请求。每个执行器每分钟最多复核一次登录状态。
 
 可见页面选中的执行器可通过 `POST /api/executors/:id/refresh?auto=1` 请求优先检查。Host 按当前状态判断目录是否缺失、读取失败、待确认或过期。首次选中可以跳过启动或注册时的失败缓存，之后的自动请求共用一分钟冷却期。注册、软件变更、默认账号变更或选中后，如果目录仍为空或检查失败，Host 空闲时会在五秒后再查一次。手动刷新可以跳过冷却期。
+
+同一默认账号并发出现认证失败时，Host 立即将执行器标记为需要登录，并让这些请求共用一次排队中或进行中的复查。登录复查和五秒后的目录补查与常规探测共用动态并发名额。名额空出后，登录复查优先于可选的目录补查。排队时间不计入原生探测的超时时间。前台回合运行时跳过可选的目录补查。安装、账号或先前观察到的状态变化后，Host 丢弃过期的排队任务。用户仍可立即手动刷新指定的执行器。
 
 对于 macOS 上的 Antigravity 默认账号，Host 在启动和安装检查时暂缓原生模型探测，等用户选中执行器或手动刷新后再获取模型。Host 会跳过该账号的自动重试和推理深度预热。普通用量查询复用已有额度数据，手动刷新用量时可重新查询额度。
 

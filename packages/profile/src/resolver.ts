@@ -18,7 +18,7 @@ import {
   type LibraryAdoption,
   type LibraryEntry,
   type LibraryMcp,
-  type LibrarySkill,
+  LibrarySkill,
   type PermissionMode,
   type ProfilePackage,
   type RamulusEnvContext,
@@ -135,6 +135,7 @@ function skillToLibrarySkill(pkg: SkillPackage): LibrarySkill {
     name: pkg.name,
     description: pkg.description,
     text: pkg.entryMarkdown,
+    ...(pkg.nativeTools?.length ? { nativeTools: pkg.nativeTools } : {}),
     ...(Object.keys(pkg.references).length ? { references: pkg.references } : {}),
     version: pkg.version,
     digest: pkg.digest,
@@ -157,6 +158,7 @@ export function librarySkillToPackage(entry: LibraryEntry): SkillPackage | null 
     })),
     description: r.description.slice(0, 256),
     domain: r.domain ?? "custom",
+    ...(r.nativeTools?.length ? { nativeTools: r.nativeTools } : {}),
     entryMarkdown: r.text,
     references: r.references ?? {},
     readOnly: false,
@@ -178,6 +180,7 @@ export function libraryProfileToPackage(entry: LibraryEntry): ProfilePackage | n
     })),
     description: s.description.slice(0, 256),
     domain: s.domain ?? "custom",
+    ...(s.nativeTools?.length ? { nativeTools: s.nativeTools } : {}),
     entryMarkdown: s.text,
     references: s.references ?? {},
     readOnly: false,
@@ -243,6 +246,7 @@ export function librarySuiteToPackage(entry: LibraryEntry): SuitePackage | null 
       })),
       description: s.description.slice(0, 256),
       domain: s.domain ?? "custom",
+      ...(s.nativeTools?.length ? { nativeTools: s.nativeTools } : {}),
       entryMarkdown: s.text,
       references: s.references ?? {},
       readOnly: false,
@@ -271,6 +275,7 @@ export function librarySuiteToPackage(entry: LibraryEntry): SuitePackage | null 
     })),
     description: s.description,
     domain: s.domain ?? "custom",
+    ...(s.nativeTools?.length ? { nativeTools: s.nativeTools } : {}),
     entryMarkdown: s.text,
     references: s.references ?? {},
     readOnly: false,
@@ -469,7 +474,7 @@ function scenarioGuidanceLine(options: L0BootstrapOptions, hasBuiltin: (name: st
       const handoff = hasComputer
         ? " Hand off long/unattended tasks to `ramulus-computer` only with operator approval."
         : "";
-      return `- Computer Live: Verify bound Live session \`${bound.id}\` is still active before continuing with \`ramulus-computer-live\`. Never restart a stopped session. Use fresh frames, yield on takeover and respect session permissions (\`guide\` only annotates, \`act\` allows requested actions). Yield immediately on \`physical_preempt\`/\`stale_frame_nack\`.${handoff}`;
+      return `- Computer Live: Verify bound Live session \`${bound.id}\` is still active via shell \`"$RAMULUS_CLI_BIN" computer session list --json\`. Use \`ramulus-computer-live\` and fresh frames. \`guide\` only annotates, \`act\` allows requested actions. Recheck brief \`controller.liveGesture\` input without asking for handback. Yield on takeover, \`physical_preempt\` or \`stale_frame_nack\`. Never restart a stopped session.${handoff}`;
     }
     case "companion": {
       const companionSkill = companionRole ? COMPANION_SKILL_BY_ROLE[companionRole] : "ramulus-companion-*";
@@ -832,6 +837,25 @@ export function resolveAgentAdoption(input: ResolveAdoptionInput): ResolvedAdopt
     const key = s.name.toLowerCase();
     if (seenSkills.has(key)) return;
     seenSkills.add(key);
+    if (s.nativeTools?.length && s.source !== "builtin") {
+      // Keep setup advice local to the selected Skill. Never mutate the Library entry.
+      const cue = `Optional native tools: ${[...new Set(s.nativeTools)].join(", ")}. Check only tools this task needs on its Host. If unavailable, suggest Settings → Native CLI tools. This declaration grants no permissions.`;
+      const text = `${s.text.trimEnd()}\n\n${cue}`;
+      // A maximum-size Skill must still fit the adoption snapshot intact.
+      if (LibrarySkill.shape.text.safeParse(text).success) {
+        skills.push({
+          ...s,
+          text,
+          digest: cachedDigest(s.digest ? `native-tools:${s.digest}:${cue}` : null, undefined, () => ({
+            "SKILL.md": text,
+            ...Object.fromEntries(
+              Object.entries(s.references ?? {}).map(([name, body]) => [`references/${name}`, body]),
+            ),
+          })),
+        });
+        return;
+      }
+    }
     skills.push(s);
   };
 

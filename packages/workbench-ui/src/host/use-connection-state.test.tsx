@@ -5,9 +5,10 @@ import {
   type HostStore,
   SILENT_RECONNECT_GRACE_MS,
 } from "@ramulus/client";
+import * as releasePolicy from "@ramulus/client/release-policy";
 import { createI18n } from "@ramulus/i18n";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFixtureClient } from "../fixtures/fixture-client.ts";
 import { type WorkbenchPlatform, webPlatform } from "../platform.ts";
 import * as platformIO from "../platform-io.ts";
@@ -90,6 +91,12 @@ function wrapStoreState(
     },
   };
 }
+
+beforeEach(() => {
+  // Mounting the mobile shell must not contact the public policy service in connection tests.
+  const read = vi.spyOn(releasePolicy, "readPolicy").mockRejectedValue(new Error("Policy unavailable"));
+  return () => read.mockRestore();
+});
 
 afterEach(() => {
   cleanup();
@@ -866,19 +873,21 @@ describe("Mobile & Tablet connection guidance UI", () => {
         <Workbench store={store} platform={createMobileMockPlatform()} storageKey={null} autoOnboard={false} />,
       );
       const button = container.querySelector<HTMLElement>('[data-act="host-connection"]');
-      const list = container.querySelector(".mob-card-list");
+      const list = container.querySelector(".mob-worktrees");
+      const card = list?.querySelector<HTMLButtonElement>(".mob-agent-main");
       expect(button?.dataset.phase).toBe("live");
-      expect(list?.firstElementChild).toBeTruthy();
+      expect(card).toBeTruthy();
 
       await act(async () => setOnline(false));
       expect(button?.dataset.phase).toBe("live");
       expect(button?.querySelector(".mob-host-btn-meta")).toBeNull();
       expect(container.querySelector('[data-act="host-connection"]')).toBe(button);
-      expect(container.querySelector(".mob-card-list")).toBe(list);
+      expect(container.querySelector(".mob-worktrees")).toBe(list);
+      expect(container.querySelector(".mob-agent-main")).toBe(card);
       expect(container.querySelector(".mob-conn-banner")).toBeNull();
 
       await act(async () => setOnline(true));
-      fireEvent.click(container.querySelector<HTMLButtonElement>(".mob-agent-main")!);
+      fireEvent.click(card!);
       const detail = '.mob-top[data-mode="detail"] [data-act="host-connection"]';
       const control = container.querySelector<HTMLButtonElement>(detail);
       expect(control?.dataset.phase).toBe("live");
@@ -1852,7 +1861,14 @@ describe("Mobile & Tablet connection guidance UI", () => {
     const client = createFixtureClient({ script: false, latencyMs: 0 });
     const baseStore = createHostStore(client, { reconnectDelayMs: 5000 });
     const setModeSpy = vi.fn(async () => {});
-    const retryDirectSpy = vi.fn(async () => {});
+    let finishDirect!: () => void;
+    const retryDirectSpy = vi.fn(async (_key: string) => {});
+    retryDirectSpy.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishDirect = resolve;
+        }),
+    );
     const setActiveHostKeysSpy = vi.fn();
     const remoteSource: HostSourceSummary = {
       key: "host-relay",
@@ -1865,7 +1881,8 @@ describe("Mobile & Tablet connection guidance UI", () => {
       directState: "retrying",
       directDiagnostics: {
         state: "retrying",
-        reason: "nat_blocked",
+        reason: "timeout",
+        stage: "connecting",
         relayRttMs: 132,
         retryAt: Date.now() + 60_000,
         attemptCount: 1,
@@ -1881,9 +1898,18 @@ describe("Mobile & Tablet connection guidance UI", () => {
       error: null,
       rttMs: 132,
     };
+    const secondSource: HostSourceSummary = {
+      ...remoteSource,
+      host: { ...remoteSource.host!, id: "host-other", name: "Second Mac" },
+      key: "host-other",
+      reference: "host:other",
+      name: "Second Mac",
+      directState: "checking",
+      directDiagnostics: { state: "checking", idle: true, attemptCount: 1 },
+    };
     const wrapped = wrapStoreState(baseStore, () => ({
       host: remoteSource.host,
-      hostSources: [remoteSource],
+      hostSources: [remoteSource, secondSource],
       connection: "live",
       connectionError: null,
     }));
@@ -1920,6 +1946,7 @@ describe("Mobile & Tablet connection guidance UI", () => {
 
       // Direct P2P failure reason + 1-tap retry button
       expect(pop.querySelector(".conn-pop-direct")).toBeTruthy();
+      expect(pop.querySelector(".conn-direct-message")?.textContent).toMatch(/通道超时|channel.*timed out/i);
       expect(pop.querySelector('[role="timer"]')?.textContent).toMatch(/\d+:\d\d/);
       expect(pop.querySelector(".conn-live-path")?.textContent).toMatch(/Relay|中继/);
       expect(pop.querySelector(".conn-pop-route-disc .conn-pop-forget")).toBeTruthy();
@@ -1927,6 +1954,23 @@ describe("Mobile & Tablet connection guidance UI", () => {
       expect(retryDirectBtn).toBeTruthy();
       fireEvent.click(retryDirectBtn!);
       await waitFor(() => expect(retryDirectSpy).toHaveBeenCalledWith("host-relay"));
+      const [first, second] = pop.querySelectorAll<HTMLElement>(".conn-pop-direct");
+      expect(first?.dataset.direct).toBe("checking");
+      expect(first?.querySelector('[role="timer"]')).toBeNull();
+      expect(first?.textContent).not.toMatch(/超时|timed out/i);
+      expect(first?.querySelector("button")).toBeNull();
+      expect(second?.dataset.direct).toBe("idle");
+      expect(second?.querySelector(".spin")).toBeNull();
+      expect(second?.querySelector('[role="timer"]')).toBeNull();
+      const otherRetry = second!.querySelector<HTMLButtonElement>(".conn-pop-direct-retry")!;
+      expect(otherRetry.disabled).toBe(false);
+      retryDirectSpy.mockRejectedValueOnce(new Error("Network unavailable"));
+      fireEvent.click(otherRetry);
+      await waitFor(() => expect(second?.querySelector('[role="alert"]')).toBeTruthy());
+      expect(retryDirectSpy).toHaveBeenLastCalledWith("host-other");
+      expect(first?.querySelector('[role="alert"]')).toBeNull();
+      fireEvent.click(second!.querySelector("button")!);
+      await waitFor(() => expect(second?.querySelector('[role="alert"]')).toBeNull());
 
       // Inline Disclosure route mode switcher (zero native triangles)
       const routeDisc = pop.querySelector<HTMLDetailsElement>(".conn-pop-route-disc");
@@ -1935,9 +1979,11 @@ describe("Mobile & Tablet connection guidance UI", () => {
         /Relay|中继/.test(b.textContent ?? ""),
       );
       expect(relayModeBtn).toBeTruthy();
+      expect(relayModeBtn?.disabled).toBe(false);
       setModeSpy.mockRejectedValueOnce(new Error("Network unavailable"));
       fireEvent.click(relayModeBtn!);
       await waitFor(() => expect(setModeSpy).toHaveBeenCalledWith("host-relay", "relay"));
+      await act(async () => finishDirect());
       await waitFor(() => expect(pop.querySelector('[role="alert"]')?.textContent).toMatch(/保留|unchanged/));
       expect(relayModeBtn?.getAttribute("aria-pressed")).toBe("false");
       fireEvent.click(relayModeBtn!);
