@@ -13595,6 +13595,40 @@ button.switch-divider-pill:active {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.conv-account-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  min-width: 0;
+  gap: 1px 8px;
+  text-align: start;
+}
+.conv-account-risk {
+  font-weight: var(--weight-medium);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: var(--status-attention);
+}
+.conv-account-notice,
+.right-auth-pill:has(.conv-account-risk) {
+  height: auto;
+  border-radius: var(--radius-menu);
+  line-height: 1.4;
+  padding-block: 4px;
+}
+.conv-account-notice {
+  display: flex;
+  width: fit-content;
+  margin-bottom: var(--shelf-gap);
+  min-height: var(--shelf-action);
+  font-size: var(--text-meta);
+  color: var(--text);
+  background: var(--raised);
+  border-color: var(--border);
+}
+.conv-account-notice .conv-auth-logo {
+  flex: none;
+}
 .zero-agent-card {
   width: min(100%, 540px);
   margin: 8px auto 16px;

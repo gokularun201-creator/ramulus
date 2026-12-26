@@ -2,6 +2,8 @@
 
 [简体中文](README.zh-CN.md) · [Releases and app updates](../../docs/en/engineering/releases.md)
 
+Use `fixtures.html?accounts=32` for a large synthetic list or `fixtures.html?accounts=slow` for delayed responses when reviewing the [AI account center](../../docs/en/product/ai-account-center.md). These scenarios do not exercise a real provider.
+
 The shared HTML shell opts out of indexing on every origin, including pairing, invitations, shares and previews. Serve `/robots.txt` as plain text and allow navigation requests so crawlers can read the directive. Keep canonical URLs, social previews and public documentation on ramulus.dev. Authorization remains the Host’s responsibility.
 
 The remote production build can embed a [signed update check](src/worker-policy.ts). Official hosted origins check a replacement worker against the release version, source commit and a local cohort before writing a shell cache and on explicit activation. First visits and self-hosted origins follow the deployed content. Do not rely on this check to retract an already waiting worker. [Release policy](../../docs/en/engineering/releases.md#roll-out-a-fix-across-clients)

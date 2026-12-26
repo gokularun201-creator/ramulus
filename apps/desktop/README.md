@@ -35,6 +35,10 @@ Site decisions live in private per-profile files under `browser-permissions/`. F
 
 ### Desktop integration
 
+The [AI account center](../../docs/en/product/ai-account-center.md) uses the trusted renderer bridge `magpieApp` on macOS. It accepts only `check` and `open`. The main process discovers the registered application and verifies its signed bundle identifier and developer team on each request. Only `open` launches the verified application. No renderer URL, file path or account data goes to the application. A missing installation or verification failure leaves manual recovery available.
+
+Diagnostics export masks email addresses, common token assignments and recognized JSON fields for account identity, prompts, messages, attachments, file contents and tool output. It drops any partial first line when reading a log tail. Review the archive before sharing it. Third-party logs may contain private information in other formats.
+
 **Settings → Appearance → Ambient backdrop** offers Mica on Windows 11 22H2 and later. Windows draws it from the desktop wallpaper and can substitute a solid color. Switching to another backdrop or setting both translucency controls to zero restores the opaque window background and releases Mica. Linux uses the built-in backdrops and local photos independently of the window manager. Solid remains the default on both platforms.
 
 On Windows and Linux the Workbench shares its header with the window controls. Linux follows the desktop's button placement. Press and release `Alt` on its own to open the native application menu. Windows also has a menu button on the left. Hover over or click a category to see its commands and shortcuts in the Workbench theme. At phone widths the button opens the native menu. Drag an empty part of the header to move the window. At phone widths, drag the space beside the window buttons above the navigation controls.

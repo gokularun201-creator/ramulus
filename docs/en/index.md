@@ -12,6 +12,7 @@
 
 - [Overview](product/overview.md) — what Ramulus is for
 - [Phase 1](product/phase-1.md) — scope and milestones of the first phase
+- [AI accounts and conversation routing](product/ai-account-center.md) — select a login, review fees and configure backups
 - [Work model](product/work-model.md) — Project → Workspace → Agent
 
 ## Architecture

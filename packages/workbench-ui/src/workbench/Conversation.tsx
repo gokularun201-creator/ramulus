@@ -35,7 +35,7 @@ import { formatUserError } from "../errors.ts";
 import { useLocalHostControl } from "../host/use-local-host.ts";
 import { runCommand, useConversation, useHostStore, useVisibleHostTree } from "../host.tsx";
 import { useT } from "../i18n.tsx";
-import { Icon, ProviderLogo } from "../icons.tsx";
+import { Icon } from "../icons.tsx";
 import { agentCopyItems } from "../model/entity-copy.ts";
 import { notifyPermissionChange } from "../model/host-permission-settings.ts";
 import { useHostResource } from "../model/use-host-resource.ts";
@@ -55,6 +55,7 @@ import { LoadMoreButton } from "../ui/LoadMoreButton.tsx";
 import { foldSubmenu, type MenuItem } from "../ui/overlays.tsx";
 import { LoadingDots, SurfacePending } from "../ui/SurfacePending.tsx";
 import { useDelayedPending } from "../ui/use-delayed-pending.ts";
+import { AccountLabel } from "./AccountLabel.tsx";
 import { ActivitySlot } from "./ActivitySection.tsx";
 import {
   agentContextAndExportMenuItems,
@@ -2403,10 +2404,8 @@ export const Conversation = memo(function Conversation({ agentId, paneId }: { ag
   );
   const {
     isolatedProfileName,
-    customCredential,
-    customCredentialLabel,
+    billingNotice,
     effectivePool,
-    activePoolMemberLabel,
     canSwitch: canSwitchConvAuth,
     billingUrl: authBillingUrl,
   } = convAuth;
@@ -2527,7 +2526,7 @@ export const Conversation = memo(function Conversation({ agentId, paneId }: { ag
             }
           : {}),
       });
-      api.overlays.menu(anchor, items, { align: "start" });
+      api.overlays.menu(anchor, items, { align: "start", cls: "wide" });
     },
     [api, openAccountsSettings, resendTurn],
   );
@@ -3604,6 +3603,7 @@ export const Conversation = memo(function Conversation({ agentId, paneId }: { ag
     [agentEffort, agentExecutor, agentFast, agentModel, agentPerm, observed],
   );
 
+  const handoffRequired = !agent?.nativeSubagent && convAuth.handoffRequired;
   const blocked = useMemo(
     () =>
       ws?.archived
@@ -3644,8 +3644,22 @@ export const Conversation = memo(function Conversation({ agentId, paneId }: { ag
               }
             : !canRun
               ? { text: t("host.readOnly") }
-              : null,
-    [agentArchived, api, canRun, isRemoteWs, live, localCtrl.canStart, localCtrl.startNow, localCtrl.starting, t, ws],
+              : handoffRequired
+                ? { text: t("accountChoice.drift"), allowEditing: true }
+                : null,
+    [
+      agentArchived,
+      api,
+      canRun,
+      handoffRequired,
+      isRemoteWs,
+      live,
+      localCtrl.canStart,
+      localCtrl.startNow,
+      localCtrl.starting,
+      t,
+      ws,
+    ],
   );
 
   const isNativeSubagent = Boolean(agent?.nativeSubagent);
@@ -4712,6 +4726,21 @@ export const Conversation = memo(function Conversation({ agentId, paneId }: { ag
   const executing = !hidden && live && agent.state === "running" && !needsAttentionJump;
   const jumpVisible = showJump && convReady && entries.length > 0 && !conv?.hasNewer;
   const showThreadHost = !mobile && isSplitMultiHost && Boolean(wsSource);
+  const nearComposer = !isNativeSubagent && Boolean(billingNotice || agent.accountTransfer || convAuth.reviewRequired);
+  const accountButton =
+    nearComposer || convAuth.hasExplicitOverride || effectivePool ? (
+      <button
+        type="button"
+        className={`profile-warn-pill conv-auth-pill${nearComposer ? " conv-account-notice" : ""}`}
+        data-testid={effectivePool ? "conv-pool-pill" : undefined}
+        aria-label={[t("conv.authSwitcherAria"), convAuth.activeLabel, billingNotice].filter(Boolean).join(" · ")}
+        title={[convAuth.activeLabel, billingNotice, t("conv.authSwitchTitle")].filter(Boolean).join(" · ")}
+        onClick={(ev) => (canSwitchConvAuth ? openConvAuthMenu(ev.currentTarget) : openAccountsSettings())}
+      >
+        <AccountLabel auth={convAuth} pending={Boolean(agent.accountTransfer)} />
+        {canSwitchConvAuth ? <Icon name="down" cls="xs" /> : null}
+      </button>
+    ) : null;
   const readNoticeClass = findOpen ? "conv-findbar-status" : "thread-cache-banner";
   const readNotice = jumpRead ? (
     <div className={readNoticeClass} role="status" aria-label={jumpRead.error ? undefined : t("conv.loading")}>
@@ -5017,9 +5046,7 @@ export const Conversation = memo(function Conversation({ agentId, paneId }: { ag
             navSiblingIdx >= 0 ||
             forkSrc ||
             transfers.length > 0 ||
-            isolatedProfileName ||
-            customCredentialLabel ||
-            effectivePool ? (
+            (!nearComposer && accountButton) ? (
               <div className="conv-lineage" data-native-subagent={isNativeSubagent || undefined}>
                 {showThreadHost ? <HostChip source={wsSource} fallbackName={ws?.hostId} showLocal compact /> : null}
                 {parent ? (
@@ -5147,54 +5174,7 @@ export const Conversation = memo(function Conversation({ agentId, paneId }: { ag
                     </button>
                   );
                 })}
-                {isolatedProfileName ? (
-                  <button
-                    type="button"
-                    className="profile-warn-pill conv-auth-pill"
-                    aria-label={t("conv.authSwitcherAria")}
-                    title={t("conv.authSwitchTitle")}
-                    onClick={(ev) => (canSwitchConvAuth ? openConvAuthMenu(ev.currentTarget) : openAccountsSettings())}
-                  >
-                    <Icon name="shield" cls="xs" />
-                    <span>{t("flow.isolatedBadge", { name: isolatedProfileName })}</span>
-                    {canSwitchConvAuth ? <Icon name="down" cls="xs" /> : null}
-                  </button>
-                ) : customCredentialLabel ? (
-                  <button
-                    type="button"
-                    className="profile-warn-pill conv-auth-pill"
-                    aria-label={t("conv.authSwitcherAria")}
-                    title={t("conv.authSwitchTitle")}
-                    onClick={(ev) => (canSwitchConvAuth ? openConvAuthMenu(ev.currentTarget) : openAccountsSettings())}
-                  >
-                    {customCredential ? (
-                      <span className="conv-auth-logo">
-                        <ProviderLogo provider={customCredential.provider} kind={customCredential.kind} />
-                      </span>
-                    ) : (
-                      <Icon name="key" cls="xs" />
-                    )}
-                    <span>{customCredentialLabel}</span>
-                    {canSwitchConvAuth ? <Icon name="down" cls="xs" /> : null}
-                  </button>
-                ) : effectivePool ? (
-                  <button
-                    type="button"
-                    className="profile-warn-pill conv-auth-pill"
-                    data-testid="conv-pool-pill"
-                    aria-label={t("conv.authSwitcherAria")}
-                    title={t("conv.authSwitchTitle")}
-                    onClick={(ev) => (canSwitchConvAuth ? openConvAuthMenu(ev.currentTarget) : openAccountsSettings())}
-                  >
-                    <Icon name="bolt" cls="xs" />
-                    <span>
-                      {activePoolMemberLabel
-                        ? t("conv.poolBadge", { member: activePoolMemberLabel, pool: effectivePool.name })
-                        : t("conv.poolBadgeUnleased", { pool: effectivePool.name })}
-                    </span>
-                    {canSwitchConvAuth ? <Icon name="down" cls="xs" /> : null}
-                  </button>
-                ) : null}
+                {!nearComposer && accountButton}
               </div>
             ) : null}
             {nativeTasks?.unlinked.length ? (
@@ -5412,6 +5392,7 @@ export const Conversation = memo(function Conversation({ agentId, paneId }: { ag
           builtinSkills={composerBuiltinSkills}
           contextUsage={agent.lastContextUsage ?? null}
           isolatedProfileName={isolatedProfileName}
+          accountNotice={nearComposer && accountButton}
           accountProfile={hostProfiles.find((p) => p.id === isolatedProfileId)}
           onCompact={onCompact}
           nativeGoal={agent.nativeGoal ?? null}

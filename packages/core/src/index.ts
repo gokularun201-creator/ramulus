@@ -1,4 +1,6 @@
 // Public entry for @ramulus/core. Responsibilities and boundaries: ../README.md
+
+export * from "./account-routing.ts";
 export * from "./accounts.ts";
 export * from "./agent-access.ts";
 export * from "./agent-errors.ts";

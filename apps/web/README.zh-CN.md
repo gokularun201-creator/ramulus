@@ -2,6 +2,8 @@
 
 [English](README.md) · [发版与应用更新](../../docs/zh-CN/engineering/releases.md)
 
+走查 [AI 账号中心](../../docs/zh-CN/product/ai-account-center.md)时，可使用 `fixtures.html?accounts=32` 加载模拟长列表，使用 `fixtures.html?accounts=slow` 观察延迟响应。这些样例不连接真实服务商。
+
 所有来源的共用 HTML 外壳都禁止索引，覆盖配对、邀请、分享和预览入口。以纯文本提供 `/robots.txt`，允许爬虫读取导航页的索引指令。规范网址、分享卡片和公开文档由 ramulus.dev 提供。访问授权仍由 Host 负责。
 
 远程生产构建可内置[签名更新检查](src/worker-policy.ts)。官方托管网页在缓存新外壳和主动激活时核对发布版本、源码提交和本地灰度分组。首次访问与自托管网页跟随部署内容。已经缓存等待激活的版本不能依靠此检查撤回。参见[跨端发布](../../docs/zh-CN/engineering/releases.md#跨端发布修复)。

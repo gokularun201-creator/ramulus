@@ -2,6 +2,18 @@
 
 [简体中文](README.zh-CN.md)
 
+The [AI account center](../../docs/en/product/ai-account-center.md) shares remaining quota and recovery actions with Usage. Conversation drafts keep their own selection, scoped to the workspace and Host authorization.
+
+Local composer preferences and the closed-draft stash retain a selected target reference or the last reviewed default for a nonempty draft. Restoring a draft checks the workspace, project, Host authorization, executor and applicable account revision. A changed default requires another choice. Clearing the draft removes its default preview. The Host checks the expected rule again on submission.
+
+Web admin controls share one step-up status read among active views of the same Host client. A verified unlock supersedes any pending read for that client. Expiry removes elevation, and the last subscriber leaving clears the in-memory status. The Host authorizes each operation.
+
+A pending handoff uses the conversation's selected pool member and remaining quota in the badge and menu. The last account that received a message remains the source for confirmation and cancellation. The confirmation opens with focus on Cancel and describes what will be sent. Only a Host dispatch updates the account history.
+
+The account center and Usage share gateway recovery controls. An expired login can offer the local application only when the selected Host, gateway origin, management hint and Desktop check agree. Other routes keep manual steps and a refresh action. A launch leaves the quota unchanged. A transient error offers another read without prompting for credentials.
+
+The new and existing conversation pickers put the selected rule first, followed by account management. With eight or more other choices, the picker filters the visible account details locally. Filtering keeps the search field in place and leaves the selection unchanged until the user chooses a result.
+
 Running badges and tool highlights animate briefly when work starts. The arc, status color, elapsed time and incoming output keep showing progress after the animation settles. A collapsed tool preview shows up to three lines and shortens very long lines. Expand the row to read the available output. Scripted tools read timing from the output header and prepare the script and output panels on expansion.
 
 Tabs, the sidebar and the tray share the latest Agent list and ID index per Host store. Usage-only updates keep the same rows. A tab reads its own Agent and continues to receive changes to its title, status and permissions. Live usage displays read the current SDK state separately.
@@ -162,7 +174,7 @@ Tablet splits share the space above the keyboard. In a short vertical split, the
 
 Opening a named Settings destination through the shell starts its page and styles alongside the dialog import. The default Settings menu on a phone skips the General page preload. Navigation, focus and hover share the same module promise.
 
-Settings › Accounts and Usage & Budget share account cards with plan, identity, source, availability and reset windows. Opening Accounts from Usage keeps the selected Host and reuses its quota data. CLI sign-in, switching and logout remain scoped to native accounts. Settings › Accounts also runs silent file-only local multi-account discovery (`ProfileImportWizards.tsx`) with guided batch adoption and safe RT/setup-token import (including an Import card inside `AuthWizard`), manages heterogeneous Account Pools & Auto-Failover (`AccountPoolsSection.tsx`, with live quota bars, cooldown countdowns, probe and manual cooldown reset), and exposes active sticky pool leases and one-click `agent.switchAccount` controls in conversations and New Chat (`workbench/model/agent-auth.ts`).
+Settings › Accounts & models groups identities, plans, quota windows and reset times by service. Opening it from Usage preserves the selected Host. Advanced controls include local discovery and import (`ProfileImportWizards.tsx`), sign-in (`AuthWizard`) and pool editing (`AccountPoolsSection.tsx`). The conversation menu distinguishes the selected rule, predicted assignment and recorded attempts. Transferring history via `agent.switchAccount` requires organization checks and destination confirmation.
 
 The Computer Viewer uses the SDK's automatic route selection. It prefers WebRTC on remote direct routes and binary WebSocket on loopback when WebCodecs is available. A renderer without a working video decoder requests a WebRTC video track where available. The network menu offers separately authorized public direct and TURN trials. See [Viewer streaming](../../docs/en/architecture/viewer-streaming.md).
 

@@ -955,6 +955,9 @@ export interface AgentAuthClient {
     executor: ExecutorId,
     input: {
       accountId: string;
+      expectedActiveAccountId?: string | null;
+      expectedActiveOrganizationId?: string | null;
+      organizationId?: string | null;
       provider?: string | null;
       workspaceAccountId?: string | null;
       profileId?: string | null;
@@ -992,7 +995,7 @@ export interface ExecutorBindingsClient {
   review?(input: AccountChange, signal?: AbortSignal): Promise<AccountImpact>;
   list(executor?: ExecutorId, signal?: AbortSignal): Promise<ExecutorBinding[]>;
   upsert(input: ExecutorBindingUpsertInput): Promise<ExecutorBinding>;
-  remove(id: string): Promise<void>;
+  remove(id: string, expectedRevision?: number): Promise<void>;
 }
 
 export interface AccountPoolsClient {
@@ -1634,7 +1637,7 @@ export interface HostClient {
   ): Promise<{ blob: Blob; mime: string; provider: string; voice: string }>;
   streamQwenSpeech?(input: VoiceSynthesizeRequest, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
   getUsageSummary?(query?: UsageRange | UsageSummaryQuery, signal?: AbortSignal): Promise<UsageSummaryReport>;
-  getUsageQuotas?(signal?: AbortSignal): Promise<UsageExecutorQuota[]>;
+  getUsageQuotas?(signal?: AbortSignal, refresh?: boolean): Promise<UsageExecutorQuota[]>;
   updateUsageBudget?(config: UsageBudgetConfig, signal?: AbortSignal): Promise<UsageBudgetConfig>;
   previewChats?(input: ChatImportRequest, signal?: AbortSignal): Promise<ChatImportReview>;
   previewBackup?(input: BackupRestoreRequest, signal?: AbortSignal): Promise<BackupReview>;
@@ -3066,6 +3069,47 @@ export function createHostClient(options: HostClientOptions): HostClient {
     ...(method ? { method } : {}),
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
+  async function accountWrite<Schema extends z.ZodType>(
+    schema: Schema,
+    path: string,
+    init: AccessInit,
+  ): Promise<z.infer<Schema>> {
+    const commandId = `account-${newCommandId()}`;
+    const url = `${path}${path.includes("?") ? "&" : "?"}commandId=${commandId}`;
+    const requestInit = { ...init, retry: false };
+    try {
+      return await json(schema, url, requestInit);
+    } catch (error) {
+      if (error instanceof HostRequestError && error.status >= 400 && error.status < 500) throw error;
+      const receipt = await json(Receipt, HostAccessRoutes.receipt(commandId), operator()).catch(() => null);
+      if (receipt?.commandId !== commandId || receipt.status !== "accepted")
+        throw new CommandOutcomeUnknownError(commandId, error);
+      try {
+        const result = receipt.result;
+        if (init.method === "DELETE") return schema.parse({ ok: true });
+        if (result?.bindingId) {
+          const bindings = await json(z.array(ExecutorBinding), AccountVaultRoutes.bindings, operator());
+          return schema.parse(
+            bindings.find((item) => item.id === result.bindingId && String(item.updatedAt) === result.revision),
+          );
+        }
+        if (result?.poolId) {
+          const pools = await json(z.array(AccountPool), AccountVaultRoutes.pools, operator());
+          return schema.parse(
+            pools.find((item) => item.id === result.poolId && item.configRevision === result.revision),
+          );
+        }
+        if (result?.executor) {
+          const snapshot = await json(z.object({ executors: z.array(ExecutorInfo) }), Routes.snapshot, operator());
+          const executor = snapshot.executors.find((item) => item.id === result.executor);
+          if (executor) return schema.parse({ ok: true, executor });
+        }
+        throw error;
+      } catch (failure) {
+        throw new CommandOutcomeUnknownError(commandId, failure);
+      }
+    }
+  }
   const voiceOperator = (signal?: AbortSignal, method?: "POST" | "PUT", body?: unknown) => ({
     ...operator(signal, method, body),
     headers: {
@@ -4904,7 +4948,12 @@ export function createHostClient(options: HostClientOptions): HostClient {
       }
       return json(UsageSummaryReport, url, operator(signal));
     },
-    getUsageQuotas: (signal) => json(z.array(UsageExecutorQuota), UsageRoutes.quotas, operator(signal)),
+    getUsageQuotas: (signal, refresh) =>
+      json(
+        z.array(UsageExecutorQuota),
+        refresh ? `${UsageRoutes.quotas}?refresh=1` : UsageRoutes.quotas,
+        operator(signal),
+      ),
     updateUsageBudget: (config, signal) =>
       json(UsageBudgetResponse, UsageRoutes.budget, operator(signal, "PUT", config)),
     previewChats: (input, signal) =>
@@ -5065,16 +5114,16 @@ export function createHostClient(options: HostClientOptions): HostClient {
           ),
         cancel: (id) => json(AuthSessionView, AuthSessionRoutes.cancel(id), operator(undefined, "POST", {})),
         switchAccount: async (executor, input) => {
-          const payload: {
-            accountId: string;
-            provider?: string | null;
-            workspaceAccountId?: string | null;
-            profileId?: string | null;
-          } = { accountId: input.accountId };
+          const payload: typeof input = { accountId: input.accountId };
+          if (input.expectedActiveAccountId !== undefined)
+            payload.expectedActiveAccountId = input.expectedActiveAccountId;
+          if (input.expectedActiveOrganizationId !== undefined)
+            payload.expectedActiveOrganizationId = input.expectedActiveOrganizationId;
+          if (input.organizationId !== undefined) payload.organizationId = input.organizationId;
           if (input.provider !== undefined) payload.provider = input.provider;
           if (input.workspaceAccountId !== undefined) payload.workspaceAccountId = input.workspaceAccountId;
           if (input.profileId !== undefined) payload.profileId = input.profileId;
-          const res = await json(
+          const res = await accountWrite(
             AccountActionResponse,
             AccountVaultRoutes.executorAccountSwitch(executor),
             operator(undefined, "POST", payload),
@@ -5152,9 +5201,11 @@ export function createHostClient(options: HostClientOptions): HostClient {
               : AccountVaultRoutes.bindings,
             operator(signal),
           ),
-        upsert: (input) => json(ExecutorBinding, AccountVaultRoutes.bindings, operator(undefined, "POST", input)),
-        async remove(id) {
-          await request(AccountVaultRoutes.binding(id), operator(undefined, "DELETE"));
+        upsert: (input) =>
+          accountWrite(ExecutorBinding, AccountVaultRoutes.bindings, operator(undefined, "POST", input)),
+        async remove(id, expectedRevision) {
+          const query = expectedRevision === undefined ? "" : `?expectedRevision=${expectedRevision}`;
+          await accountWrite(OkResponse, `${AccountVaultRoutes.binding(id)}${query}`, operator(undefined, "DELETE"));
         },
       },
       pools: {
@@ -5166,10 +5217,11 @@ export function createHostClient(options: HostClientOptions): HostClient {
               : AccountVaultRoutes.pools,
             operator(signal),
           ),
-        create: (input) => json(AccountPool, AccountVaultRoutes.pools, operator(undefined, "POST", input)),
-        update: (id, input) => json(AccountPool, AccountVaultRoutes.pool(id), operator(undefined, "PUT", input)),
+        create: (input) => accountWrite(AccountPool, AccountVaultRoutes.pools, operator(undefined, "POST", input)),
+        update: (id, input) =>
+          accountWrite(AccountPool, AccountVaultRoutes.pool(id), operator(undefined, "PUT", input)),
         async remove(id) {
-          await request(AccountVaultRoutes.pool(id), operator(undefined, "DELETE"));
+          await accountWrite(OkResponse, AccountVaultRoutes.pool(id), operator(undefined, "DELETE"));
         },
         probe: (id, options, signal) =>
           json(

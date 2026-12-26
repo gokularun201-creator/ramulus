@@ -2134,6 +2134,10 @@
   );
 }
 
+.dlg.is-mobile-sheet.confirm .dlg-confirm-body {
+  padding-bottom: 12px;
+}
+
 .dlg.is-mobile-sheet.confirm .dlg-f {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));

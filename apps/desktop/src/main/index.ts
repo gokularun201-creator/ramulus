@@ -77,6 +77,7 @@ import {
   type LiveCapsuleSubmission,
 } from "./live-capsule.ts";
 import { invokeDesktopStop, liveTarget } from "./live-stop.ts";
+import { magpieApp } from "./magpie-app.ts";
 import { buildDesktopMenuTemplate, resolveAppMenuItem, serializeMenuItems } from "./menu.ts";
 import { createMacPermissionGuideController, resolvePermissionGuideBinaryPath } from "./permission-guide.ts";
 import {
@@ -1326,6 +1327,14 @@ handle("ramulus:open-external", (_win, url: unknown) => {
   const link = webLink(url);
   if (link) return shell.openExternal(link);
 });
+
+handle("ramulus:magpie-app", (_win, action: unknown) =>
+  magpieApp(action, {
+    platform: process.platform,
+    applicationForProtocol: (protocol) => app.getApplicationInfoForProtocol(protocol),
+    openPath: (path) => shell.openPath(path),
+  }),
+);
 
 handle("ramulus:windows", (win, action: WindowAction) => {
   if (action?.type === "suspend") {

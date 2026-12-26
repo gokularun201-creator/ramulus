@@ -50,11 +50,13 @@ import {
   DebouncedDraftWriter,
   DebouncedMaterialsWriter,
   DebouncedNewDraftStashWriter,
+  type DraftAccountState,
   type DraftMaterial,
   loadPersistedDrafts,
   loadPersistedDraftTokens,
   loadPersistedMaterials,
   loadPersistedNewDraftStash,
+  readDraftAccount,
   type StashedNewDraft,
 } from "./draft-store.ts";
 import { createGroup, type Group, restoreGroup } from "./layout.ts";
@@ -604,7 +606,7 @@ export interface Prefs {
 }
 
 /** Per-composer target (a draft tab key or `agent:<id>`): settings chosen before sending. */
-export interface ComposerPrefs {
+export interface ComposerPrefs extends DraftAccountState {
   /** Explicit per-draft permission pick; null inherits dynamically from global defaults & preference memory. */
   perm: PermissionMode | null;
   executor: string | null;
@@ -1051,8 +1053,6 @@ export interface UiState {
   settings: string | null;
   /** Session-only: optional target `data-setting` anchor to scroll & highlight inside Settings. */
   settingsTarget: string | null;
-  /** One-shot request from Accounts. Scoped to a draft and never persisted. */
-  draftAccountRequest: { key: string; executor: string; hostKey: string; profileId: string | null } | null;
   /** Session-only: open command palette mode. */
   palette: "command" | "file" | "content" | null;
   /** Session-only: explicit target pane when the palette was opened from a pane's `+` or empty-split surface. */
@@ -1851,7 +1851,6 @@ type ExcludedUiKeys =
   | "mobileScopeAll"
   | "settings"
   | "settingsTarget"
-  | "draftAccountRequest"
   | "palette"
   | "palettePaneId"
   | "cheatsheet"
@@ -2024,6 +2023,7 @@ function mergePersistedUiState(persisted: Partial<UiState> | null, current: UiSt
     const row = value as Partial<ComposerPrefs>;
     comp[key] = {
       ...defaultComposer(),
+      ...readDraftAccount(row),
       perm: isPermissionMode(row.perm) ? row.perm : null,
       executor: typeof row.executor === "string" ? row.executor : null,
       model: typeof row.model === "string" ? row.model : null,
@@ -2234,7 +2234,6 @@ export function createUiStore(
     planSubmissions: {},
     workspaceRegistration: null,
     comp: {},
-    draftAccountRequest: null,
     fileSrc: {},
     terms: {},
     browsers: {},

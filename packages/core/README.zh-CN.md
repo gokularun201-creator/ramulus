@@ -2,6 +2,14 @@
 
 [English](README.md)
 
+[AI 账号中心](../../docs/zh-CN/product/ai-account-center.md)使用 `effectiveAccountBinding` 和 `planAccountPool` 预览及分配账号。两个函数仅读取调用方传入的数据，不写入状态。
+
+`UsageExecutorQuota.gateway` 为可选字段，包含用于区分端点和凭据组合的不透明标识，以及网关的源地址。只有默认本地 Magpie 端点可携带 `local_magpie` 管理提示。未收到提示的客户端保留手动恢复。任何字段都不授予启动应用或固定上游账号的权限。
+
+`Agent.accountTransfer.commandId` 标识确认待用交接的命令。主机会核对回执和操作者身份。旧记录缺少此可选字段时，需要重新确认。
+
+`Turn.accountAttempts` 记录尝试过的路由和结果。可选字段 `Turn.poolRecovery` 记录当前池和成员的编号、配置版本，以及处理同一条用户输入时已经尝试过的成员编号。旧轮次可以不含这两个字段。
+
 [受信设备管理](../../docs/zh-CN/architecture/remote-device-access.md) — 可选的 `DeviceGrant.management` 将受信权限与配对能力、维护权限分开。`ManagementRequest` 和 `ManagementReview` 分别描述设备操作和机主决定。
 
 `agent.delegate` 和 `assignment.apply` 的可选字段 `wakeParent` 用于请求异步跟进。Host 为符合条件的请求记录 `Assignment.parentWake`，取值为 `armed` 或 `pending`。字段缺失时保留原行为。待处理的跟进消息可通过 `delegationUpdates` 携带任务 ID、状态和报告 ID，供合并通知使用。
@@ -149,6 +157,8 @@ Host 在 `LocalVoiceStatus.ttsModels` 中声明支持的离线 TTS 模型。Qwen
 `accounts.ts`、`model.ts`、`commands.ts` 与 `events.ts` 定义了本机多账号发现与凭据/刷新令牌安全导入契约（`DiscoveredAccountCandidate`、`ProfileImportPreviewResult`、`ProfileImportResult`、`AccountVaultRoutes.profileDiscover`/`profileImportPreview`/`profileImport`）以及单执行器账号池契约（`AccountPool`、`AccountPoolMember`、`AccountPoolMemberHealth`、`ExecutorBindingTarget` / `AgentAuthOverride` 的 `"account_pool"`、会话级粘性租约 `Agent.poolLease`、`AgentNativeSession.authTargetKey`、`agent.switchAccount`、`Snapshot.accountPools` 与 `pools.updated`）。
 
 `UsageExecutorQuota` 描述单个账号、Profile 或网关条目，额度列表与用量摘要共享这一契约。
+
+`quotaHeadroom` 取适用的数值窗口中剩余额度最低的一项。只要其中一个窗口到达重置时间，综合剩余额度就变为未知，直到收到新观测。仍有效的窗口用尽或服务商明确拒绝时，继续阻止选择。纯文本指标和仅适用于其他模型的窗口不参与计算。
 
 [浏览器串流](src/browser-stream.ts) 在 JPEG 数据前使用 8 字节大端序帧头，依次记录 32 位载荷长度、16 位视口宽度和 16 位视口高度。视口尺寸以 CSS 像素为单位。长度为零表示心跳。`BrowserFrameReader` 可以处理拆分或连续到达的数据包，在分配内存前拒绝超过 8 MiB 的载荷。[图片尺寸探测](src/image-dimensions.ts) 单独读取编码图像的尺寸。
 

@@ -579,11 +579,14 @@ async function probeCodexAppServer(
       const sessionEntries = arr(sessionsRes?.accounts ?? sessionsRes?.sessions ?? sessionsRes?.data);
       for (const rawEntry of sessionEntries) {
         const entry = obj(rawEntry);
-        const entryId = str(entry.accountId) || str(entry.id) || str(entry.email);
+        const entryId = str(entry.accountId) || str(entry.id);
         if (!entryId) continue;
         const isActive = entry.isActive === true || entry.active === true;
         accounts.push({
           id: entryId,
+          stableIdentity: true,
+          ...(str(entry.workspaceAccountId) ? { workspaceAccountId: str(entry.workspaceAccountId) } : {}),
+          ...(str(entry.organizationId) ? { organizationId: str(entry.organizationId) } : {}),
           provider: "openai",
           source: "native_store",
           authKind: "subscription_oauth",
@@ -603,7 +606,7 @@ async function probeCodexAppServer(
       if (accType) {
         const activeEmail = str(acc.email) || null;
         const activePlan = str(acc.planType) || rateLimitPlan || null;
-        const activeId = str(acc.accountId) || activeEmail || accType;
+        const activeId = str(acc.accountId);
         if (!accounts.some((a) => a.isActive)) {
           const authKind: AccountSummary["authKind"] = effectiveEndpoint
             ? "custom_gateway"
@@ -611,7 +614,11 @@ async function probeCodexAppServer(
               ? "subscription_oauth"
               : "api_key";
           accounts.unshift({
-            id: activeId,
+            id: activeId || `unverified:${accType}`,
+            stableIdentity: Boolean(activeId),
+            ...(str(acc.workspaceAccountId) ? { workspaceAccountId: str(acc.workspaceAccountId) } : {}),
+            ...(str(acc.workspaceAccountId) ? { workspaceAccountId: str(acc.workspaceAccountId) } : {}),
+            ...(str(acc.organizationId) ? { organizationId: str(acc.organizationId) } : {}),
             provider: configGateway.provider || "openai",
             source: env.OPENAI_API_KEY?.trim() && accType === "apiKey" ? "host_env" : "native_store",
             authKind,
@@ -636,8 +643,8 @@ async function probeCodexAppServer(
             topology: "single-account",
             state: "authenticated",
             accounts,
-            activeAccountId: active?.id ?? null,
-            canSwitchAccount: accounts.length > 1,
+            activeAccountId: active?.stableIdentity === false ? null : (active?.id ?? null),
+            canSwitchAccount: accounts.length > 1 && active?.stableIdentity !== false,
             canLogout: true,
             supportsIsolatedProfiles: true,
             methods: codexAuthMethods,

@@ -23,6 +23,12 @@ describe("formatUserError & classifyUserError", () => {
     expect(formatUserError(legacy, zh)).toBe(zh("cloudAccount.setupOther"));
   });
 
+  it("explains how to renew a handoff from a different client", () => {
+    const message = "Confirm the account handoff before sending this message.";
+    expect(formatUserError(message, zh)).toBe(zh("accountChoice.confirmAgain"));
+    expect(formatUserError(message, en)).toBe(en("accountChoice.confirmAgain"));
+  });
+
   it("identifies unreadable Studio imports without leaking probe details", () => {
     const err = new HostRequestError(400, "studio_invalid_media", "studio_invalid_media");
     expect(classifyUserError(err, en).kind).toBe("invalid_input");

@@ -12,6 +12,7 @@
 
 - [概览](product/overview.md) — Ramulus 的用途
 - [第一阶段](product/phase-1.md) — 第一阶段的范围与里程碑
+- [AI 账号与对话选用](product/ai-account-center.md) — 选择登录、核对费用与配置备用
 - [工作模型](product/work-model.md) — Project → Workspace → Agent
 
 ## 架构

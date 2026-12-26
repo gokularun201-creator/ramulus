@@ -1,5 +1,6 @@
 import {
   type Agent,
+  accountBindingPreview,
   type ExecutorInfo,
   type HostPolicyProvider,
   isAllBuiltinSkillsEnabled,
@@ -64,6 +65,22 @@ export function prepareWork({ repo, executors, runtime }: DispatchContext, comma
 
   const info = executors.info(executor);
   if (!info) throw new CommandError("not_found", "Executor not found");
+  if (command.type === "agent.create" && command.expectedDefault && !command.authBindingOverride) {
+    const current = accountBindingPreview(findEffectiveBinding(repo, workspaceId, executor), {
+      profile: (id) => repo.agentProfile(id),
+      credential: (id) => repo.vaultCredential(id),
+      pool: (id) => repo.accountPool(id),
+      accounts: info.auth?.accounts,
+    });
+    const expected = command.expectedDefault;
+    if (
+      expected.bindingId !== current.bindingId ||
+      expected.updatedAt !== current.updatedAt ||
+      expected.targetRevision !== current.targetRevision ||
+      expected.sharedIdentity !== current.sharedIdentity
+    )
+      throw new CommandError("account_changed", "The default account changed. Review it before sending.");
+  }
   // A profile signs in independently of the native CLI. Only relax the native
   // login check for the verified identity that will actually launch this work.
   const parent = command.type === "agent.create" && command.parentId ? repo.agent(command.parentId) : null;

@@ -2,6 +2,14 @@
 
 [简体中文](README.zh-CN.md)
 
+The [AI account center](../../docs/en/product/ai-account-center.md) uses `effectiveAccountBinding` and `planAccountPool` for deterministic previews and assignment. Both functions consume caller-supplied data and have no side effects.
+
+The optional `UsageExecutorQuota.gateway` field carries an opaque key and the gateway origin. The key distinguishes endpoint and credential pairs. Only the default local Magpie endpoint can carry the `local_magpie` management hint. A client that lacks the hint keeps manual recovery. No field grants permission to launch an application or pin an upstream account.
+
+`Agent.accountTransfer.commandId` identifies the command that confirmed a pending handoff. The Host verifies the receipt and its authority. Older records without this optional field require fresh confirmation.
+
+`Turn.accountAttempts` records attempted routes and their outcomes. Optional `Turn.poolRecovery` identifies the active pool and member, their configuration revisions and previously tried member IDs for the same user input. Older turn records can omit both fields.
+
 [Trusted device management](../../docs/en/architecture/remote-device-access.md) — The optional `DeviceGrant.management` contract keeps trusted domains separate from pairing capabilities and maintenance. `ManagementRequest` and `ManagementReview` distinguish device tasks from owner decisions.
 
 The optional `wakeParent` field on `agent.delegate` and `assignment.apply` requests asynchronous follow-up. The Host records `Assignment.parentWake` as `armed` or `pending` for eligible requests. An absent field preserves the previous behavior. Pending follow-ups may carry `delegationUpdates` with assignment IDs, statuses and report IDs for batching.
@@ -149,6 +157,8 @@ Account summaries in `McpHealthReport` cover the server’s MCP OAuth accounts a
 `accounts.ts`, `model.ts`, `commands.ts` and `events.ts` define local multi-account discovery and safe credential/RT import contracts (`DiscoveredAccountCandidate`, `ProfileImportPreviewResult`, `ProfileImportResult`, `AccountVaultRoutes.profileDiscover`/`profileImportPreview`/`profileImport`) and single-executor account pools (`AccountPool`, `AccountPoolMember`, `AccountPoolMemberHealth`, `ExecutorBindingTarget` / `AgentAuthOverride` `"account_pool"`, per-conversation sticky `Agent.poolLease`, `AgentNativeSession.authTargetKey`, `agent.switchAccount`, `Snapshot.accountPools`, and `pools.updated`).
 
 `UsageExecutorQuota` describes a single account, profile or gateway entry. The quota list and usage summary share this contract.
+
+`quotaHeadroom` uses the tightest applicable numeric window. Once any such window reaches its reset time the combined remainder is unknown until a new observation arrives. A current full window or an explicit provider denial still blocks selection. Text metrics and windows for a different model do not affect this decision.
 
 [Browser streaming](src/browser-stream.ts) uses an eight-byte big-endian header followed by a JPEG. The header carries a 32-bit payload length and two 16-bit viewport dimensions in CSS pixels. Zero length signals a heartbeat. `BrowserFrameReader` accepts fragmented or consecutive packets and rejects payloads above 8 MiB before allocation. [Image probes](src/image-dimensions.ts) read the encoded size separately.
 

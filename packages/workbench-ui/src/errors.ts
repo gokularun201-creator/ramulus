@@ -250,6 +250,17 @@ export function classifyUserError(err: unknown, translator?: T): FormattedUserEr
   const msg = rawErrorMessage(err);
 
   if (
+    msg === "Confirm the account handoff before sending this message." ||
+    msg === "The pending account handoff requires an interactive message." ||
+    msg === "The account handoff changed. Review the selection again."
+  ) {
+    return { kind: "domain", message: t("accountChoice.confirmAgain"), retryable: false };
+  }
+  if (msg === "Account changed before dispatch. Review the selection before sending.") {
+    return { kind: "domain", message: t("accountChoice.drift"), retryable: false };
+  }
+
+  if (
     err instanceof CommandOutcomeUnknownError ||
     /^\u65e0\u6cd5\u786e\u8ba4\u547d\u4ee4\s+\S+\s+\u7684\u7ed3\u679c$/.test(msg)
   ) {
@@ -271,6 +282,14 @@ export function classifyUserError(err: unknown, translator?: T): FormattedUserEr
 
   if (err instanceof HostRequestError) {
     switch (err.code) {
+      case "account_referenced":
+        return { kind: "domain", message: t("accountChoice.referenced"), retryable: false };
+      case "binding_changed":
+      case "target_changed":
+      case "account_changed":
+      case "pool_changed":
+      case "credential_changed":
+        return { kind: "domain", message: t("accountChoice.drift"), retryable: false };
       case "studio_invalid_media":
         return { kind: "invalid_input", message: t("studio.invalidMedia"), retryable: false };
       case "ai_sharing_disabled":

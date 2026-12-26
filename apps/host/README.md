@@ -2,6 +2,14 @@
 
 [简体中文](README.zh-CN.md)
 
+The Host enforces [account selection and failover](../../docs/en/product/ai-account-center.md) at dispatch. It verifies revisions, separate billing and context permissions, and records the route attempted by each turn.
+
+The Host binds a one-time handoff to the confirming command's accepted receipt and operator. Only a direct `agent.send` by that operator can claim the handoff. Admission removes the pending permission in the same transaction as the new turn. Session opening and dispatch recheck the destination. An interrupted turn cannot pass the permission to a later turn. Scheduled work stays on hold until reviewed, even if the conversation has a pending handoff.
+
+Magpie quota reads group observations by normalized endpoint and Vault credential. Repeated configuration and passive discovery of the same route share one read. A successful expansion hides only the corresponding Vault quota card. The Host drops raw upstream error text, rejects URLs containing credentials and disallows redirects. Clients receive only the origin, an opaque routing key and an optional local management hint alongside the quota.
+
+Account changes during execution keep the same work run and its execution grant. The Host commits a partial turn, its continuation and the run link together. Retries and automatic recovery share the original switch limit. A schedule awaiting account review requires an explicit resume. Recovery checks the original grant and schedule revision again before dispatch.
+
 [Trusted device management](../../docs/en/architecture/remote-device-access.md) — The Host checks the active device grant and target again before committing a trusted operation. The vault holds public credentials and bounded audit records. Restart with `RAMULUS_DEVICE_MANAGEMENT=0` to disable trusted management while preserving pairings.
 
 On authenticated, unmetered Relay sessions with traversal enabled, a suffix GET for an eligible attachment or workspace preview can request `Want-Repr-Digest: sha-256=10`. The Host returns the complete file's [RFC 9530 representation digest](https://www.rfc-editor.org/rfc/rfc9530#section-3). Attachments use their stored hash. Workspace previews read the authorized file handle in 64 KiB chunks on demand and recheck its metadata and the grant before sending the response. Ordinary reads incur no extra file scan.

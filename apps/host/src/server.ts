@@ -207,6 +207,7 @@ import {
   type AgentPrincipal,
   agentWithoutAccounts,
   executorForAgent,
+  turnWithoutAccounts,
   visibleReports,
 } from "./application/agents/access.ts";
 import {
@@ -6258,7 +6259,7 @@ export function createApp(
         id,
         agentSeq,
         includeAgent ? agent.updatedAt : 0,
-        includeAgent && scopedAgent ? "scoped" : "full",
+        scopedAgent ? "scoped" : "full",
         compact ? 1 : 0,
         includeAgent ? 1 : 0,
         aroundTurn ?? "",
@@ -6333,7 +6334,7 @@ export function createApp(
             const removedItemIds = [...removedSet];
             return {
               agentId: id,
-              turns,
+              turns: scopedAgent ? turns.map(turnWithoutAccounts) : turns,
               items,
               ...(removedItemIds.length > 0 ? { removedItemIds } : {}),
               ...(includeAgent ? { agent } : {}),
@@ -6353,7 +6354,7 @@ export function createApp(
         const turns = repo.turns(id);
         return {
           agentId: id,
-          turns,
+          turns: scopedAgent ? turns.map(turnWithoutAccounts) : turns,
           items: projectReadItems(host.runtimeItems(id), { compact }),
           ...(includeAgent ? { agent } : {}),
           hasMore: false,
@@ -6385,6 +6386,7 @@ export function createApp(
       if (!compact && maxBytes !== undefined && page.turns.length > 1) {
         page = repo.fitConversationWindow(id, page, maxBytes, anchor);
       }
+      if (scopedAgent) page = { ...page, turns: page.turns.map(turnWithoutAccounts) };
       const includePendingFollowUps = beforeTurn === undefined && !page.hasNewer;
       let items = projectReadItems(
         host.runtimeItemsForTurns(
@@ -8611,6 +8613,67 @@ export function createApp(
   });
 
   // ── accounts, vault, isolated profiles, bindings ──
+  const accountWrite: MiddlewareHandler<HostEnv> = async (context, next) => {
+    const commandId = context.req.query("commandId");
+    if (!commandId) return next();
+    if (!/^account-c-[\da-f-]{32,36}$/i.test(commandId))
+      return fail(context, 400, "bad_request", "Invalid account command ID");
+    const authority = context.get("access")?.authorityId;
+    if (!authority) return fail(context, 403, "forbidden", "An authenticated operator is required");
+    const payload = context.req.method === "DELETE" ? "" : await context.req.text();
+    const digest = createHash("sha256")
+      .update(JSON.stringify([context.req.method, context.req.path, context.req.query("expectedRevision"), payload]))
+      .digest("hex");
+    const binding = repo.receiptBinding(commandId);
+    if (binding) {
+      if (binding.authorityId !== authority || binding.digest !== digest)
+        return fail(context, 409, "command_conflict", "The original account request does not match");
+      const receipt = repo.receipt(commandId);
+      if (receipt?.status !== "accepted" || !receipt.result)
+        return fail(
+          context,
+          409,
+          receipt?.error?.code ?? "outcome_unknown",
+          "Review the result of the previous request",
+        );
+      if (context.req.method === "DELETE") return context.json({ ok: true });
+      const { executor, poolId, bindingId, revision } = receipt.result;
+      if (executor) return context.json({ ok: true, executor: host.executors.info(executor) });
+      const pool = poolId ? repo.accountPool(poolId) : null;
+      if (pool && pool.configRevision === revision) return context.json(pool);
+      const current = bindingId ? repo.executorBinding(bindingId) : null;
+      if (current && String(current.updatedAt) === revision) return context.json(current);
+      return fail(context, 409, "account_changed", "The committed account configuration has changed");
+    }
+    repo.write(() => {
+      repo.bindReceipt(commandId, authority, digest);
+      repo.saveReceipt({
+        commandId,
+        status: "rejected",
+        at: Date.now(),
+        result: null,
+        error: { code: "outcome_unknown", message: "Awaiting account confirmation" },
+      });
+    });
+    await next();
+    if (!context.res.ok) return;
+    const response = (await context.res.clone().json()) as {
+      id?: string;
+      executor?: unknown;
+      configRevision?: string;
+      updatedAt?: number;
+    };
+    const result: Record<string, string> = {};
+    if (response.id && response.configRevision) {
+      result.poolId = response.id;
+      result.revision = response.configRevision;
+    } else if (response.id && response.updatedAt) {
+      result.bindingId = response.id;
+      result.revision = String(response.updatedAt);
+    } else if (typeof response.executor === "object" && response.executor)
+      result.executor = String(context.req.param("executor"));
+    repo.write(() => repo.finishReceipt({ commandId, status: "accepted", at: Date.now(), result, error: null }));
+  };
   app.get(AccountVaultRoutes.vaultStatus, async (c) => {
     const localServices = await discoverLocalServices(host.executors.runtimeEnv()).catch(() => []);
     const credentialCount =
@@ -8658,7 +8721,6 @@ export function createApp(
     const affected = credentialBindings(id);
     const ok = host.vault.remove(id, { force });
     if (!ok) return fail(c, 404, "not_found", "Credential not found");
-    host.accountPools.handleCredentialRemoved(id);
     for (const [executor, affectsDefault] of affected) invalidateBinding(executor, affectsDefault);
     return c.json({ ok: true });
   });
@@ -8712,7 +8774,6 @@ export function createApp(
     const affectsDefault = existingProfile && isDefaultProfile(existingProfile.executor, existingProfile.id);
     const ok = await host.profiles.remove(profileId);
     if (ok) {
-      host.accountPools.handleProfileRemoved(profileId);
       if (existingProfile) invalidateBinding(existingProfile.executor, Boolean(affectsDefault));
     }
     return ok ? c.json({ ok: true }) : fail(c, 404, "not_found", "Isolated account profile not found");
@@ -8738,19 +8799,33 @@ export function createApp(
     return c.json(impact);
   });
   app.get(AccountVaultRoutes.bindings, (c) => c.json(repo.executorBindings(c.req.query("executor") || undefined)));
-  app.post(AccountVaultRoutes.bindings, limitBody(VAULT_BODY_BYTES), async (c) => {
+  app.post(AccountVaultRoutes.bindings, limitBody(VAULT_BODY_BYTES), accountWrite, async (c) => {
     const input = ExecutorBindingUpsertInput.safeParse(await c.req.json().catch(() => null));
     if (!input.success) return fail(c, 400, "bad_request", input.error.issues[0]?.message ?? "Invalid binding format");
-    const { next: binding, changed } = prepareBinding(repo, input.data);
+    const { current: existing, next: binding, changed } = prepareBinding(repo, input.data);
+    if (input.data.expectedRevision !== undefined && input.data.expectedRevision !== (existing?.updatedAt ?? null)) {
+      return fail(c, 409, "binding_changed", "Binding changed. Review the current scope before saving.");
+    }
+    const target = input.data.target;
+    if (
+      (target.kind === "isolated_profile" && host.profiles.get(target.profileId)?.executor !== input.data.executor) ||
+      (target.kind === "account_pool" && host.accountPools.get(target.poolId)?.executor !== input.data.executor) ||
+      (target.kind === "host_credential" && !repo.vaultCredential(target.credentialId))
+    ) {
+      return fail(c, 409, "target_changed", "The account target is no longer available for this executor.");
+    }
     if (!changed) return c.json(binding);
     repo.write(() => repo.saveExecutorBinding(binding));
     host.caches.nativeSessions.clear();
     invalidateBinding(input.data.executor, input.data.scope.kind === "executor_default");
     return c.json(binding);
   });
-  app.delete(`${AccountVaultRoutes.bindings}/:id`, (c) => {
+  app.delete(`${AccountVaultRoutes.bindings}/:id`, accountWrite, (c) => {
     const existing = repo.executorBinding(c.req.param("id"));
     if (!existing) return fail(c, 404, "not_found", "Auth binding not found");
+    const revision = c.req.query("expectedRevision");
+    if (revision !== undefined && revision !== String(existing.updatedAt))
+      return fail(c, 409, "binding_changed", "Binding changed.");
     repo.write(() => repo.deleteExecutorBinding(existing.id));
     host.caches.nativeSessions.clear();
     invalidateBinding(existing.executor, existing.scope.kind === "executor_default");
@@ -8758,13 +8833,13 @@ export function createApp(
   });
 
   app.get(AccountVaultRoutes.pools, (c) => c.json(host.accountPools.list(c.req.query("executor") || undefined)));
-  app.post(AccountVaultRoutes.pools, limitBody(VAULT_BODY_BYTES), async (c) => {
+  app.post(AccountVaultRoutes.pools, limitBody(VAULT_BODY_BYTES), accountWrite, async (c) => {
     const input = AccountPoolCreateInput.safeParse(await c.req.json().catch(() => null));
     if (!input.success)
       return fail(c, 400, "bad_request", input.error.issues[0]?.message ?? "Invalid account pool format");
     return c.json(host.accountPools.create(input.data), 201);
   });
-  app.put(`${AccountVaultRoutes.pools}/:id`, limitBody(VAULT_BODY_BYTES), async (c) => {
+  app.put(`${AccountVaultRoutes.pools}/:id`, limitBody(VAULT_BODY_BYTES), accountWrite, async (c) => {
     const input = AccountPoolUpdateInput.safeParse(await c.req.json().catch(() => null));
     if (!input.success)
       return fail(c, 400, "bad_request", input.error.issues[0]?.message ?? "Invalid account pool update");
@@ -8780,7 +8855,7 @@ export function createApp(
     invalidateBinding(updated.executor, affectsDefault);
     return c.json(updated);
   });
-  app.delete(`${AccountVaultRoutes.pools}/:id`, (c) => {
+  app.delete(`${AccountVaultRoutes.pools}/:id`, accountWrite, (c) => {
     const existing = host.accountPools.get(c.req.param("id"));
     const affectsDefault =
       existing &&
@@ -8814,14 +8889,16 @@ export function createApp(
     host.caches.nativeSessions.clear();
     host.runtime.invalidateIdleSessionsForExecutor(executorId);
     const profile = profileId ? host.profiles.get(profileId) : null;
-    // A probe itself updates updatedAt. Profiles without a configuration revision keep their creation identity until the first launch configuration edit.
     const matches = profile && (profile.configRevision ?? profile.createdAt) === profileRevision;
     const probe = matches ? await host.profiles.probeAfterSignIn(profile.id).catch(() => null) : null;
+    const observed = probe && profileId ? host.profiles.get(profileId) : null;
     await host.executors.refreshOne(executorId, { invalidate: true });
     const executor = host.executors.info(executorId);
     const liveProfile = profileId ? host.profiles.get(profileId) : null;
     const auth = profileId
-      ? liveProfile && (liveProfile.configRevision ?? liveProfile.createdAt) === profileRevision
+      ? observed &&
+        liveProfile &&
+        (liveProfile.configRevision ?? liveProfile.createdAt) === (observed.configRevision ?? observed.createdAt)
         ? probe
         : null
       : !executor?.readiness.catalogFallback && probesNativeAccount(repo, executorId)
@@ -8829,7 +8906,9 @@ export function createApp(
         : null;
     return { ok: true, readback: accountReadback(action, target, auth), ...(executor ? { executor } : {}) };
   }
-  app.post("/api/executors/:executor/account/switch", limitBody(CONTROL_BODY_BYTES), async (c) => {
+
+  const pendingLogins = new Set<string>();
+  app.post("/api/executors/:executor/account/switch", limitBody(CONTROL_BODY_BYTES), accountWrite, async (c) => {
     const execId = ExecutorId.safeParse(c.req.param("executor"));
     if (!execId.success) return fail(c, 404, "not_found", "Executor not found");
     const adapter = host.executors.adapter(execId.data);
@@ -8838,12 +8917,38 @@ export function createApp(
     const body = z
       .object({
         accountId: z.string().min(1),
+        expectedActiveAccountId: z.string().nullable().optional(),
+        expectedActiveOrganizationId: z.string().nullable().optional(),
+        organizationId: z.string().nullable().optional(),
         provider: z.string().nullable().optional(),
         workspaceAccountId: z.string().nullable().optional(),
         profileId: z.string().min(1).nullable().optional(),
       })
       .safeParse(await c.req.json().catch(() => null));
     if (!body.success) return fail(c, 400, "bad_request", "Specify a target account");
+    if (body.data.expectedActiveAccountId !== undefined && !body.data.profileId) {
+      const auth = host.executors.info(execId.data)?.auth;
+      const matches = auth?.accounts.filter(
+        (account) =>
+          account.source === "native_store" &&
+          account.stableIdentity !== false &&
+          account.id === body.data.accountId &&
+          account.provider === body.data.provider &&
+          (body.data.organizationId === undefined || (account.organizationId ?? null) === body.data.organizationId) &&
+          (account.workspaceAccountId ?? null) === (body.data.workspaceAccountId ?? null),
+      );
+      const current = auth?.accounts.filter((account) => account.source === "native_store" && account.isActive);
+      if (
+        !auth ||
+        auth.activeAccountId !== body.data.expectedActiveAccountId ||
+        matches?.length !== 1 ||
+        (body.data.expectedActiveOrganizationId !== undefined &&
+          (current?.length !== (body.data.expectedActiveAccountId ? 1 : 0) ||
+            (current[0]?.organizationId ?? null) !== body.data.expectedActiveOrganizationId))
+      ) {
+        return fail(c, 409, "account_changed", "Shared login changed. Refresh the account list before switching.");
+      }
+    }
     let env: NodeJS.ProcessEnv = accountCommandEnv(host.repo, execId.data, host.executors.runtimeEnv());
     let extraArgs: string[] | undefined;
     const profileId = body.data.profileId ?? null;
@@ -8859,14 +8964,38 @@ export function createApp(
       env = { ...env, ...launch.env };
       if (launch.extraArgs.length > 0) extraArgs = launch.extraArgs;
     }
-    await adapter.auth.switchAccount({
-      accountId: body.data.accountId,
-      provider: body.data.provider ?? null,
-      workspaceAccountId: body.data.workspaceAccountId ?? null,
-      env,
-      ...(extraArgs ? { extraArgs } : {}),
-    });
-    return c.json(await observeAccountAction(execId.data, profileId, profileRevision, "switch", body.data));
+    const loginKey = JSON.stringify([execId.data, profileId]);
+    if (pendingLogins.has(loginKey)) return fail(c, 409, "account_changed", "A login change is still in progress");
+    pendingLogins.add(loginKey);
+    try {
+      await adapter.auth.switchAccount({
+        accountId: body.data.accountId,
+        organizationId: body.data.organizationId ?? null,
+        provider: body.data.provider ?? null,
+        workspaceAccountId: body.data.workspaceAccountId ?? null,
+        env,
+        ...(extraArgs ? { extraArgs } : {}),
+      });
+      const observed = await observeAccountAction(execId.data, profileId, profileRevision, "switch", body.data);
+      if (body.data.expectedActiveAccountId !== undefined && !profileId) {
+        const active = host.executors
+          .info(execId.data)
+          ?.auth?.accounts.filter((account) => account.isActive && account.source === "native_store");
+        const account = active?.length === 1 ? active[0] : null;
+        if (
+          !account ||
+          account.id !== body.data.accountId ||
+          (body.data.organizationId !== undefined && (account.organizationId ?? null) !== body.data.organizationId) ||
+          account.provider !== body.data.provider ||
+          (account.workspaceAccountId ?? null) !== (body.data.workspaceAccountId ?? null)
+        ) {
+          return fail(c, 409, "outcome_unknown", "The requested shared login could not be confirmed");
+        }
+      }
+      return c.json(observed);
+    } finally {
+      pendingLogins.delete(loginKey);
+    }
   });
   app.post("/api/executors/:executor/account/logout", limitBody(CONTROL_BODY_BYTES), async (c) => {
     const execId = ExecutorId.safeParse(c.req.param("executor"));
@@ -9185,6 +9314,10 @@ export function createApp(
               push(hostFrame({ ...raw, agent: agentWithoutAccounts(raw.agent) }), { seq: raw.seq });
               return;
             }
+            if ((ap || companionPrincipal) && raw.type === "turn.upserted") {
+              push(hostFrame({ ...raw, turn: turnWithoutAccounts(raw.turn) }), { seq: raw.seq });
+              return;
+            }
             if (grant && raw.type === "host.permissions.updated") {
               push(hostFrame({ ...raw, settings: scopePermissionSettings(host, grant, raw.settings) }), {
                 seq: raw.seq,
@@ -9389,9 +9522,11 @@ export function createApp(
                     ? hostFrame({ ...event, executors: event.executors.map(executorForAgent) })
                     : (ap || companionPrincipal) && event.type === "agent.upserted"
                       ? hostFrame({ ...event, agent: agentWithoutAccounts(event.agent) })
-                      : grant && event.type === "host.permissions.updated"
-                        ? hostFrame({ ...event, settings: scopePermissionSettings(host, grant, event.settings) })
-                        : projectReplayRow(row.seq, row.data, parsedEvent);
+                      : (ap || companionPrincipal) && event.type === "turn.upserted"
+                        ? hostFrame({ ...event, turn: turnWithoutAccounts(event.turn) })
+                        : grant && event.type === "host.permissions.updated"
+                          ? hostFrame({ ...event, settings: scopePermissionSettings(host, grant, event.settings) })
+                          : projectReplayRow(row.seq, row.data, parsedEvent);
                 if (frameText !== null) {
                   // Visible durable event supersedes any prior hidden cursor seq without emitting a redundant host.cursor frame.
                   hiddenCursorSeq = null;
@@ -10190,7 +10325,7 @@ export function createApp(
   app.get(UsageRoutes.quotas, async (c) => {
     const denied = requireUsageRead(c);
     if (denied) return denied;
-    return c.json(await host.usage.getQuotas(c.req.raw.signal));
+    return c.json(await host.usage.getQuotas(c.req.raw.signal, c.req.query("refresh") === "1"));
   });
   app.get(UsageRoutes.summary, async (c) => {
     const denied = requireUsageRead(c);

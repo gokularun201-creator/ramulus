@@ -2,6 +2,8 @@
 
 [简体中文](README.zh-CN.md)
 
+The [AI account center](../../docs/en/product/ai-account-center.md) scopes cached observations by Host and authorization. After a lost response to a binding, pool or shared login change, the SDK checks the original command receipt and reads back the resource.
+
 [Trusted device management](../../docs/en/architecture/remote-device-access.md) — Use the selected Host’s `deviceGrant` and `deviceManagement` for paired device actions. Recover uncertain writes by receipt ID and index. The local owner uses `deviceAccess.reviewManagement` for enrollment decisions.
 
 The `@ramulus/client/release-policy` entry reads bounded public policy responses without credentials. The native client retains its verified policy and rollout bucket in origin-local storage. Install handoff requires a fresh verification. [Release policy](../../docs/en/engineering/releases.md#roll-out-a-fix-across-clients) Policy reads can retry once on HTTP 502, 503 or 504 within the original deadline. The default wait is 250 ms. If the server sends `Retry-After`, only 0 or 1 second permits an immediate or delayed retry.
@@ -92,7 +94,7 @@ The E2EE sync engine supports installation-scoped Nightly consent, category-filt
 
 Nightly pins the selected Host for preference reads and conditional writes. A PATCH carrying `baseRevision` cannot fall back to an unconditional PUT. A stale revision returns `409 preferences_changed`. The E2EE sync caller can recheck active consent before each pull, upload and conflict retry.
 
-`getUsageQuotas` reads account and subscription details for one Host. The Workbench caches the list for 30 seconds per Host and grant. Executor, profile and Vault events invalidate it.
+`getUsageQuotas` reads account and subscription details for one Host. The Workbench caches the list for 30 seconds per Host and grant. Executor, profile and Vault events invalidate it. The Host directory forwards the optional refresh flag so an explicit recheck can request fresh observations without forcing a probe on ordinary reads.
 
 Does not perform authorized writes.
 

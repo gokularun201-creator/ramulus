@@ -739,6 +739,7 @@ export function createHostDirectoryStore(
     if (prefixOrTag === "accountQuotas:") {
       const scope = sourceId(entry.store.getState(), entry.binding) ?? entry.key;
       resources.invalidate(`accountQuotas:${scope}`, { ...invOpts, exact: true });
+      resources.invalidate(`accountQuotas:${scope}:`, { ...invOpts, exact: false });
       return;
     }
     const colon = prefixOrTag.indexOf(":");
@@ -8450,13 +8451,13 @@ export function createHostDirectoryStore(
       }
       return target.store.client.getUsageSummary(query, signal);
     },
-    async getUsageQuotas(signal) {
+    async getUsageQuotas(signal, refresh) {
       const target = activePrimaryEntry();
       if (!target) throw new HostRequestError(503, "host_disconnected", "No connected Host is currently available");
       if (!target.store.client.getUsageQuotas) {
         throw new HostRequestError(404, "usage_unavailable", "Account quotas are unavailable on this Host");
       }
-      return target.store.client.getUsageQuotas(signal);
+      return target.store.client.getUsageQuotas(signal, refresh);
     },
     async updateUsageBudget(config, signal) {
       const target = activePrimaryEntry();

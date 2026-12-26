@@ -22,7 +22,12 @@ import { createWebAppInstallation } from "./install.ts";
 const root = document.getElementById("root");
 if (!root) throw new Error("#root missing");
 const params = new URLSearchParams(location.search);
-const client = createFixtureClient({ script: params.get("script") !== "0" });
+const accounts = params.get("accounts");
+const client = createFixtureClient({
+  script: params.get("script") !== "0",
+  accountList: accounts === "32" ? "large" : accounts === "study" ? "study" : "default",
+  ...(accounts === "slow" ? { latencyMs: 850 } : {}),
+});
 const store = createHostStore(client, { reconnectDelayMs: 500 });
 
 const fixtureBrowser: WorkbenchBrowserAdapter = {
@@ -1008,6 +1013,9 @@ const fixturePlatform =
     ? {
         ...webPlatform(),
         kind: "desktop" as const,
+        ...(params.get("magpieRecovery") === "launch-failure"
+          ? { magpieApp: async (action: "check" | "open") => action === "check" }
+          : {}),
         pickFolder: async () => "/Users/demo/dev/ramulus",
         openSystemPrivacySettings: async () => true,
         systemPermissions: createFixtureSystemPermissions(),

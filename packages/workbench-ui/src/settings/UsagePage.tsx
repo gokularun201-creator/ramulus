@@ -195,17 +195,20 @@ export function UsagePage({
 }: {
   hostKey: string;
   setHostKey: (key: string) => void;
-  onNavigate?: (page: SettingPageId) => void;
+  onNavigate?: (page: SettingPageId, key?: string) => void;
 }) {
   const api = useShell();
   const t = useT();
   const locale = useLocale();
   const hostSources = useHostTree((s) => s.hostSources);
-  const activeHost = hostSources?.find((s) => s.key === hostKey) ?? hostSources?.[0];
-  const effectiveHostKey = activeHost?.key ?? "local";
+  const defaultHostKind = useHostTree((s) => s.host?.kind);
+  const activeHost = hostSources?.find((s) => s.key === hostKey) ?? (!hostKey ? hostSources?.[0] : undefined);
+  const effectiveHostKey = activeHost?.key ?? (hostKey || "local");
   const isLocalHost = activeHost ? activeHost.local : true;
   const targetClient = api.host.directory?.clientForHost?.(effectiveHostKey) ?? api.host.client;
-  const available = typeof targetClient.getUsageSummary === "function";
+  const available =
+    typeof targetClient.getUsageSummary === "function" &&
+    (effectiveHostKey === "local" || Boolean(activeHost && api.host.directory?.clientForHost?.(effectiveHostKey)));
 
   const [range, setRange] = useState<UsageRange>("30d");
   const [source, setSource] = useState<UsageSourceScope>("ramulus");
@@ -214,11 +217,17 @@ export function UsagePage({
   const [hoveredDay, setHoveredDay] = useState<string | null>(null);
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
-  const usageCacheKey = (nextRange: UsageRange, nextSource: UsageSourceScope) =>
-    `usageSummary:${effectiveHostKey}:${nextRange}:${nextSource}`;
+  const quotaKey = accountQuotaResource(activeHost).key;
+  const usageCacheKey = useCallback(
+    (nextRange: UsageRange, nextSource: UsageSourceScope) =>
+      `usageSummary:${quotaKey}:${nextRange}:${nextSource}:${new Date().getTimezoneOffset()}`,
+    [quotaKey],
+  );
   const cachedUsage = api.host.resources?.peek<UsageSummaryReport>(usageCacheKey(range, source))?.data ?? null;
 
-  const [report, setReport] = useState<UsageSummaryReport | null>(() => cachedUsage);
+  const [storedReport, setReport] = useState<UsageSummaryReport | null>(() => cachedUsage);
+  const reportScope = useRef(quotaKey);
+  const report = reportScope.current === quotaKey ? storedReport : cachedUsage;
   const [loading, setLoading] = useState(() => cachedUsage === null);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -236,8 +245,8 @@ export function UsagePage({
   const limitInputRef = useRef<HTMLInputElement | null>(null);
   const reportRef = useRef(report);
   reportRef.current = report;
-  const activeHostRef = useRef(activeHost);
-  activeHostRef.current = activeHost;
+  const activeScope = useRef(quotaKey);
+  activeScope.current = quotaKey;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -253,7 +262,7 @@ export function UsagePage({
       nextSource: UsageSourceScope,
       opts?: { silent?: boolean; forceRefresh?: boolean },
     ) => {
-      if (!targetClient.getUsageSummary) {
+      if (!available || !targetClient.getUsageSummary) {
         setLoading(false);
         return;
       }
@@ -274,14 +283,26 @@ export function UsagePage({
           ...(tzOffsetMinutes !== 0 ? { tzOffsetMinutes } : {}),
           ...(opts?.forceRefresh ? { refresh: true } : {}),
         };
-        const next = await targetClient.getUsageSummary(query, ctrl.signal);
-        if (!mountedRef.current || ctrl.signal.aborted) return;
-        const resource = accountQuotaResource(activeHostRef.current);
-        api.host.resources?.prime(resource.key, next.quotas, resource);
-        api.host.resources?.prime(`usageSummary:${effectiveHostKey}:${nextRange}:${nextSource}`, next, {
-          staleTimeMs: 30_000,
-        });
-        setReport(next);
+        const getSummary = targetClient.getUsageSummary;
+        const cache = api.host.resources;
+        const cacheKey = usageCacheKey(nextRange, nextSource);
+        const quotaEntry = cache?.peek(quotaKey);
+        if (quotaEntry?.stale) cache?.invalidate(cacheKey, { exact: true });
+        const next = cache
+          ? await cache.read(cacheKey, (signal) => getSummary.call(targetClient, query, signal), {
+              signal: ctrl.signal,
+              staleTimeMs: 30_000,
+              force: Boolean(opts?.forceRefresh),
+            })
+          : await getSummary.call(targetClient, query, ctrl.signal);
+        if (!mountedRef.current || ctrl.signal.aborted || quotaKey !== activeScope.current) return;
+        const fresh = cache?.peek<UsageSummaryReport["quotas"]>(quotaKey);
+        if (fresh?.data && fresh !== quotaEntry && !fresh.stale && !opts?.forceRefresh)
+          setReport({ ...next, quotas: fresh.data });
+        else {
+          cache?.prime(quotaKey, next.quotas, { staleTimeMs: 30_000 });
+          setReport(next);
+        }
         setLimitDraft(next.budget.monthlyLimitUsd != null ? String(next.budget.monthlyLimitUsd) : "");
         setWarnDraft(next.budget.warnAtPercent);
         setSelectedDay(null);
@@ -298,20 +319,35 @@ export function UsagePage({
         }
       }
     },
-    [api.host.resources, effectiveHostKey, targetClient],
+    [api.host.resources, available, quotaKey, targetClient, usageCacheKey],
   );
 
   useEffect(() => {
+    const entry = api.host.resources?.peek<UsageSummaryReport>(usageCacheKey(range, source));
+    const quotas = api.host.resources?.peek<UsageSummaryReport["quotas"]>(quotaKey);
     const cached =
-      api.host.resources?.peek<UsageSummaryReport>(`usageSummary:${effectiveHostKey}:${range}:${source}`)?.data ?? null;
+      entry && quotas && quotas.updatedAt >= entry.updatedAt ? { ...entry.data, quotas: quotas.data } : entry?.data;
+    abortRef.current?.abort();
+    setReadOnly(false);
+    setError(null);
+    setRefreshing(false);
+    const previous = reportScope.current === quotaKey ? reportRef.current : null;
+    reportScope.current = quotaKey;
+    setReport(cached ?? previous);
+    if (!cached && !previous) {
+      setLimitDraft("");
+      setWarnDraft(80);
+      setSelectedDay(null);
+      setHoveredDay(null);
+    }
     if (cached) {
-      setReport(cached);
       setLimitDraft(cached.budget.monthlyLimitUsd != null ? String(cached.budget.monthlyLimitUsd) : "");
       setWarnDraft(cached.budget.warnAtPercent);
       setLoading(false);
+      if (entry && !entry.stale && quotas && !quotas.stale) return;
     }
-    void loadUsage(range, source, { silent: Boolean(cached ?? reportRef.current) });
-  }, [api.host.resources, effectiveHostKey, loadUsage, range, source]);
+    void loadUsage(range, source, { silent: Boolean(cached ?? previous) });
+  }, [api.host.resources, loadUsage, quotaKey, range, source, usageCacheKey]);
 
   const effectiveMetric: ChartMetric = useMemo(() => {
     if (chartMetric) return chartMetric;
@@ -395,7 +431,8 @@ export function UsagePage({
         monthlyLimitUsd,
         warnAtPercent: normalizedWarn,
       });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || activeScope.current !== quotaKey) return;
+      api.host.resources?.invalidate(`usageSummary:${quotaKey}:`);
       const nextBudget = saved ?? { monthlyLimitUsd, warnAtPercent: normalizedWarn };
       setReport((prev) =>
         prev
@@ -498,6 +535,7 @@ export function UsagePage({
           q.windows.length > 0 ||
           Boolean(q.balanceDisplay) ||
           q.resetCreditsAvailable != null ||
+          (q.source === "host_vault" && q.status === "unknown") ||
           q.status === "error" ||
           q.status === "expired" ||
           q.status === "rate_limited",
@@ -570,7 +608,17 @@ export function UsagePage({
                 ) : undefined
               }
             >
-              <AccountQuotaList quotas={liveQuotas} now={nowTs} />
+              <AccountQuotaList
+                quotas={liveQuotas}
+                now={nowTs}
+                actions={{
+                  onManageCredentials: onNavigate ? () => onNavigate("providers", "accounts.vaultSection") : undefined,
+                  local:
+                    available && (activeHost?.local ?? (effectiveHostKey === "local" && defaultHostKind === "local")),
+                  recheck: () => void loadUsage(range, source, { silent: true, forceRefresh: true }),
+                  refreshing,
+                }}
+              />
             </SetSection>
           ) : null}
 
