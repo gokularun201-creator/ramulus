@@ -231,6 +231,52 @@ it("keeps intermediate data in memory by default and discovers previous keys wit
   expect(JSON.stringify(await adapter.readNativeHistory?.(ref, cwd))).not.toContain("intermediate-value");
 });
 
+it.each(["direct", "codemode"] as const)(
+  "resumes a legacy tool exchange in %s without repeating the write",
+  async (toolMode) => {
+    const { cwd, session, adapter, requests } = await scenario([], "auto", [], { toolMode });
+    const ref = session.nativeRef();
+    if (!ref) throw Error("Missing session reference");
+    await session.close();
+
+    // Use the pre-Code Mode log shape so a change to the current writer cannot update this fixture.
+    const log = join(cwd, "engine-sessions", `${ref.nativeId}.jsonl`);
+    const args = JSON.stringify({ path: "note", content: "original" });
+    const call = { id: "legacy-write", name: "write_file", argumentsJson: args };
+    const messages = [
+      { role: "user", text: "Save the note" },
+      { role: "assistant", text: "", toolCalls: [call] },
+      { role: "tool", toolCallId: call.id, name: call.name, content: "Note saved" },
+      { role: "assistant", text: "Saved" },
+    ];
+    for (const message of messages) {
+      await appendFile(
+        log,
+        `${JSON.stringify({ type: "msg", message: { ...message, timestamp: Date.now(), turnIndex: 1 } })}\n`,
+      );
+    }
+    await writeFile(join(cwd, "note"), "edited later");
+    const resumed = await adapter.resume(ref, { cwd, model: null, effort: null, permissionMode: "auto" });
+    cleanups.push(() => resumed.close());
+    const events = await turn(resumed);
+    expect(requests).toHaveLength(1);
+    const tools = requests[0]?.tools.map((tool) => tool.function.name);
+    if (toolMode === "direct") expect(tools).toContain("write_file");
+    else expect(tools).toEqual(["codemode"]);
+    const history = requests[0]?.messages.filter(({ role }) => role === "assistant" || role === "tool");
+    expect(history).toMatchObject([
+      {
+        role: "assistant",
+        tool_calls: [{ id: call.id, type: "function", function: { name: call.name, arguments: args } }],
+      },
+      { role: "tool", tool_call_id: call.id, content: "Note saved" },
+      { role: "assistant", content: "Saved" },
+    ]);
+    expect(events.some((event) => event.type === "tool.done")).toBe(false);
+    expect(await readFile(join(cwd, "note"), "utf8")).toBe("edited later");
+  },
+);
+
 it("restores opt-in state after compaction, isolates fork points and ignores partial log tails", async () => {
   const scripts = ['store("memo",await tools.read({path:"note"})); store("version",1)'];
   const { cwd, session, adapter, requests } = await scenario(scripts, "auto", [], { codeModeStore: "session" });
