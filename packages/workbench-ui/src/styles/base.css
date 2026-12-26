@@ -5886,6 +5886,27 @@ fieldset {
 :root[data-vh-band="tight"] .avm-nav-card {
   gap: 0;
 }
+/* Pair the shortcuts on short touch screens to clear the header without shrinking their targets. */
+:root[data-vh-band="tight"][data-pointer="coarse"] .pop.avatar-menu:not(.is-sheet) {
+  width: 448px;
+  .avm-nav-card {
+    grid-template-columns: minmax(0, 1fr) fit-content(56%);
+    column-gap: 6px;
+  }
+  .avm-ctrl-row,
+  .avatar-web-acts {
+    grid-column: 1 / -1;
+  }
+  .avm-nav-row {
+    gap: 6px;
+  }
+  .avm-nav-row .kbd {
+    display: none;
+  }
+  .avatar-lang-btn .avm-drill-value {
+    max-width: 65%;
+  }
+}
 :root[data-vh-band="tight"] .avm-appearance-head {
   padding: 6px 9px 4px;
   gap: 5px;
@@ -5907,17 +5928,18 @@ fieldset {
 :root[data-vh-band="tight"] .avm-theme-block {
   gap: 4px;
 }
-/* Keep the footer visible when saved colors need a second row on short tablets. */
-:root[data-vh-band="tight"] .avm-theme-block:has(.dot-custom) {
+/* Keep the footer visible when the touch slider or saved colors need extra height. */
+:root[data-vh-band="tight"] .avm-theme-block:has(.dot-custom),
+:root[data-vh-band="tight"][data-pointer="coarse"] .pop.avatar-menu:not(.is-sheet) .avm-theme-block {
   flex-direction: row;
   align-items: center;
   gap: 10px;
-}
-:root[data-vh-band="tight"] .avm-theme-block:has(.dot-custom) .avm-sub-head {
-  flex: 1;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
+  .avm-sub-head {
+    flex: 1;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 2px;
+  }
 }
 :root[data-vh-band="tight"] .avatar-menu .avm-dots:has(.dot-custom) {
   max-width: 208px;
