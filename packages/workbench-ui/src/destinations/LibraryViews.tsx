@@ -1,5 +1,6 @@
 import { useDeviceAccess, useTarget } from "../device-management/access.ts";
 import { DevicePanel, openManagement } from "../device-management/DevicePanel.tsx";
+import { SurfacePending } from "../ui/SurfacePending.tsx";
 import "./library.css";
 import { ProjectCopy } from "./library/ConfigurationReview.tsx";
 import { CheckSummary, useMcpChecks } from "./library/McpChecks.tsx";
@@ -1981,7 +1982,9 @@ const ResourcePage = memo(function ResourcePage({
         ) : null}
       </div>
 
-      {connection === "connecting" && !workspaces.length ? <p role="status">{t("library.loading")}</p> : null}
+      {connection === "connecting" && !workspaces.length ? (
+        <SurfacePending variant="inline" labelKey="library.loading" />
+      ) : null}
       {connection !== "live" && connection !== "connecting" ? (
         <div className="notice" role="status">
           {t("library.offline")}
@@ -2444,7 +2447,7 @@ const ResourcePage = memo(function ResourcePage({
                 </button>
               </div>
             ) : unmanagedSummary.loading && kind !== "suite" ? (
-              <p role="status">{t("library.loading")}</p>
+              <SurfacePending variant="lines" labelKey="library.loading" />
             ) : !search && kind === "skill" && headerBuiltinCount > 0 ? (
               <div className="lib-empty-compact" role="status">
                 <div className="lib-empty-compact-lead">

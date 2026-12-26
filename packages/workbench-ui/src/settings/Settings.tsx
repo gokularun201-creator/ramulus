@@ -866,7 +866,7 @@ export function Settings() {
             if (seat === "push" && !root) setTitled(e.currentTarget.scrollTop > 36);
           }}
         >
-          <div className="set-page">
+          <div className="set-page" data-initial={readyPages.size === 0 || undefined}>
             {seat === "dock" || !root || readyPages.has(displayPage) ? (
               <KeepAlivePanels<PageId | "search">
                 activeKey={searchingDock ? "search" : displayPage}
@@ -882,7 +882,7 @@ export function Settings() {
                     key: p.id,
                     render: () => (
                       <ErrorBoundary resetKey={p.id} label={t("error.surface")} retry={t("common.retry")}>
-                        <Suspense fallback={<SurfacePending />}>
+                        <Suspense fallback={<SurfacePending variant="list" />}>
                           <SettingsPage
                             onReady={markPageReady}
                             page={p.id}

@@ -609,7 +609,7 @@ export function SpecStage() {
             }}
           />
         ) : filesRes.loading ? (
-          <SurfacePending />
+          <SurfacePending labelKey="file.loading" />
         ) : filesRes.error ? (
           <EmptyState
             surface="destination"
@@ -813,9 +813,13 @@ export function SpecRight({ tab, visible }: { tab: string; visible: boolean }) {
               ))}
             </div>
           )
-        ) : (
-          <div className="sp-muted">…</div>
-        )}
+        ) : validation.error ? (
+          <div className="sp-muted" role="alert">
+            {validation.error}
+          </div>
+        ) : validation.loading ? (
+          <SurfacePending variant="inline" />
+        ) : null}
       </div>
 
       <div className="sp-card">
