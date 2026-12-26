@@ -252,17 +252,31 @@ export function HistoryList({
     [actions, api, t],
   );
 
+  const previewAt = useCallback(
+    (session: HistorySessionSummary, snippet?: HistorySearchHit["snippets"][number]) =>
+      selectPreview(session, {
+        turnIndex: snippet?.turnIndex ?? null,
+        itemId: snippet?.itemId ?? null,
+        query: isSearchMode ? submittedQuery : null,
+      }),
+    [isSearchMode, selectPreview, submittedQuery],
+  );
+
   const openContextMenu = useCallback(
     (e: MouseEvent<HTMLElement>, session: HistorySessionSummary, fromPoint: boolean) => {
       e.preventDefault();
       e.stopPropagation();
-      overlays.menu(
-        e.currentTarget,
-        buildMenuItems(session),
-        fromPoint ? { point: { x: e.clientX, y: e.clientY } } : { align: "end" },
-      );
+      const items = buildMenuItems(session);
+      if (selectMode) {
+        const snippet = isSearchMode ? hits.find((hit) => hit.session.key === session.key)?.snippets[0] : undefined;
+        items.unshift({
+          label: t("file.preview"),
+          run: () => previewAt(session, snippet),
+        });
+      }
+      overlays.menu(e.currentTarget, items, fromPoint ? { point: { x: e.clientX, y: e.clientY } } : { align: "end" });
     },
-    [buildMenuItems, overlays],
+    [buildMenuItems, overlays, selectMode, hits, previewAt, isSearchMode, t],
   );
 
   const selectedAgentIds = useMemo(() => {
@@ -407,17 +421,12 @@ export function HistoryList({
           const hostSrc = hostSourceById.get(session.hostId);
           const showStateGlyph = Boolean(session.state && session.state !== "idle");
 
-          const handleCardActivate = () => {
+          const handleCardActivate = (snippet = hit?.snippets[0]) => {
             if (selectMode) {
               if (batchSelectable) toggleSelectedKey(session.key);
               return;
             }
-            const firstSnip = hit?.snippets[0];
-            selectPreview(session, {
-              turnIndex: firstSnip?.turnIndex ?? null,
-              itemId: firstSnip?.itemId ?? null,
-              query: isSearchMode ? submittedQuery : null,
-            });
+            previewAt(session, snippet);
           };
 
           return (
@@ -468,7 +477,7 @@ export function HistoryList({
                     <button
                       type="button"
                       className="hist-card-open"
-                      onClick={handleCardActivate}
+                      onClick={() => handleCardActivate()}
                       aria-current={isSelected ? "true" : undefined}
                     >
                       <span className="hist-card-title">
@@ -571,11 +580,7 @@ export function HistoryList({
                             className="hist-snippet"
                             onClick={(e) => {
                               e.stopPropagation();
-                              selectPreview(session, {
-                                turnIndex: sn.turnIndex,
-                                itemId: sn.itemId,
-                                query: submittedQuery,
-                              });
+                              handleCardActivate(sn);
                             }}
                           >
                             <span className="hist-snippet-meta">

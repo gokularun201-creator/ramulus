@@ -3813,6 +3813,7 @@ export function ComputerStageView({
             />
 
             <ComputerKeyboardSheet
+              remoteOs={remotePlatform}
               open={keyboardSheetOpen && !annotating}
               stickyModifiers={activeStickyModifierList(stickyModifiers)}
               onClose={() => setKeyboardSheetOpen(false)}

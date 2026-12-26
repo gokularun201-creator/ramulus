@@ -220,6 +220,7 @@ function TerminalSession({
   tierRef.current = tier;
   const env = useDeviceEnvironment();
   const hidden = useTabHidden();
+  const focused = useUi((s) => !paneId || (s.groups[api.scope(s)]?.focus ?? "p1") === paneId);
   const hiddenRef = useRef(hidden);
   hiddenRef.current = hidden;
   const t = useT();
@@ -1682,6 +1683,7 @@ function TerminalSession({
           />
           <TerminalAccessoryBar
             mode="terminal"
+            inputRoot={!hidden && focused && !searchOpen ? box : undefined}
             onSend={sendInput}
             onPaste={() => void pasteClipboard()}
             selectionMode={touchSelectMode}

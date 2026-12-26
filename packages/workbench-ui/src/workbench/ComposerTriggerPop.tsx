@@ -22,6 +22,8 @@ export interface ComposerTriggerPopProps {
   headingLabel?: string | undefined;
   exec?: ExecutorInfo | undefined;
   branchName?: string | null | undefined;
+  changesStatus?: string | null;
+  onRetryChanges?: (() => void) | undefined;
   filesLoaded: boolean;
   fileSearchLive?: boolean;
   fileSearchError?: string | null;
@@ -72,6 +74,8 @@ export function ComposerTriggerPop({
   exec,
   branchName,
   filesLoaded,
+  changesStatus,
+  onRetryChanges,
   fileSearchLive = true,
   fileSearchError,
   onRetryFiles,
@@ -90,6 +94,7 @@ export function ComposerTriggerPop({
   const t = useT();
   const safeSel = flat.length ? Math.min(trigger.sel, flat.length - 1) : 0;
   const activeCand = flat[safeSel] ?? null;
+  const showChangesStatus = trigger.kind === "#" && !!changesStatus;
   const showFileStatus = trigger.kind === "@" && (Boolean(fileSearchError) || !filesLoaded);
 
   const heading =
@@ -131,6 +136,7 @@ export function ComposerTriggerPop({
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-label={tabLabel(k)}
                 className={`tp-tab${active ? " is-active" : ""}`}
                 onPointerDown={(e) => {
                   if (e.pointerType === "mouse") e.preventDefault();
@@ -181,7 +187,7 @@ export function ComposerTriggerPop({
             <>
               <Icon name="branch" cls="xs" />
               {branchName ? <span className="tp-ctx-name ell">{branchName}</span> : null}
-              <span className="tp-ctx-count num">{totalAvailable}</span>
+              {!showChangesStatus ? <span className="tp-ctx-count num">{totalAvailable}</span> : null}
             </>
           ) : (
             <>
@@ -220,7 +226,26 @@ export function ComposerTriggerPop({
           </div>
         ) : null}
 
-        {!flat.length && (trigger.kind !== "@" || filesLoaded) ? (
+        {showChangesStatus ? (
+          <div className="empty-note tp-empty" role="status">
+            <span>{changesStatus}</span>
+            {onRetryChanges ? (
+              <button
+                type="button"
+                className="link-btn"
+                onPointerDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  onInteractEnd();
+                  onRetryChanges();
+                }}
+              >
+                {t("common.retry")}
+              </button>
+            ) : null}
+          </div>
+        ) : null}
+
+        {!showChangesStatus && !flat.length && (trigger.kind !== "@" || filesLoaded) ? (
           <div className="empty-note tp-empty">
             <span>
               {trigger.kind === "#" && totalAvailable === 0

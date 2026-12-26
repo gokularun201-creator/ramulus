@@ -2846,7 +2846,7 @@ img.wm {
   -webkit-app-region: no-drag;
 }
 .float-header button[aria-pressed="true"] {
-  color: var(--accent);
+  color: var(--brand-accent);
   background: var(--hover);
 }
 .window-progress {
@@ -3728,17 +3728,17 @@ img.wm {
 }
 @media (pointer: coarse) {
   .tabs .tacts > .ibtn {
-    width: 34px;
-    height: 34px;
-    min-width: 34px;
-    min-height: 34px;
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 :root[data-pointer="coarse"] .tabs .tacts > .ibtn {
-  width: 34px;
-  height: 34px;
-  min-width: 34px;
-  min-height: 34px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
 }
 .pane-body {
   flex: 1;
@@ -5245,10 +5245,6 @@ html.touch-dragging * {
   .act .kbd {
     display: none;
   }
-  .tabs .tacts .ibtn {
-    min-width: 30px;
-    height: 30px;
-  }
   .tab .x {
     width: 26px;
     height: 26px;
@@ -5285,10 +5281,6 @@ html.touch-dragging * {
   }
   .act .kbd {
     display: none;
-  }
-  .tabs .tacts .ibtn {
-    min-width: 30px;
-    height: 30px;
   }
   .tab .x {
     width: 26px;
@@ -5804,7 +5796,7 @@ html.touch-dragging * {
     border-color: color-mix(in oklab, var(--brand-accent) 42%, var(--border));
   }
   .avatar-signin-btn.is-primary:hover {
-    background: var(--button-hover);
+    background: var(--btn-primary-hover, var(--button));
     border-color: transparent;
   }
 }

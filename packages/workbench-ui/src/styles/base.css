@@ -3916,6 +3916,16 @@ fieldset {
   border-radius: var(--radius-mark);
   transition: color var(--motion-feedback) var(--ease-standard);
 }
+@media (pointer: coarse) {
+  .wiz-rail button {
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+:root[data-pointer="coarse"] .wiz-rail button {
+  min-height: 44px;
+  justify-content: center;
+}
 .wiz-rail button::before {
   content: "";
   align-self: stretch;
@@ -5494,8 +5504,8 @@ fieldset {
   padding: 2px 1px 1px;
 }
 .dots.avm-dots button {
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
 }
 .dots.avm-dots button[aria-pressed="true"] {
   box-shadow:
@@ -5734,7 +5744,7 @@ fieldset {
 :root[data-pointer="coarse"] .avatar-menu .dots.avm-dots button::after {
   content: "";
   position: absolute;
-  inset: -9px;
+  inset: -6px -5px;
 }
 :root[data-pointer="coarse"] .avatar-subhead .m-subhead-back {
   min-width: 36px;
@@ -5807,7 +5817,7 @@ fieldset {
   .avatar-menu .dots.avm-dots button::after {
     content: "";
     position: absolute;
-    inset: -9px;
+    inset: -6px -5px;
   }
   .avatar-subhead .m-subhead-back {
     min-width: 36px;
@@ -5907,15 +5917,15 @@ fieldset {
 }
 :root[data-vh-band="tight"][data-pointer="coarse"] .avatar-menu .avm-nav-row,
 :root[data-vh-band="tight"][data-pointer="coarse"] .avatar-menu .avm-ctrl-row {
-  min-height: 32px;
+  min-height: 36px;
   padding-block: 2px;
 }
 :root[data-vh-band="tight"][data-pointer="coarse"] .avatar-quick-pill,
 :root[data-vh-band="tight"][data-pointer="coarse"] .avatar-signin-btn {
-  min-height: 30px;
+  min-height: 34px;
 }
 :root[data-vh-band="tight"][data-pointer="coarse"] .avm-seg-btn {
-  min-height: 28px;
+  min-height: 32px;
 }
 :root[data-vh-band="tight"][data-pointer="coarse"] .avatar-menu .dots.avm-dots button {
   width: 24px;
