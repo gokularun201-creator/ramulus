@@ -212,7 +212,7 @@ export interface HostSourceSummary {
   path: RouteKind | null;
   /** Only "active" moves application traffic off the authorized Relay path. */
   directState?: "checking" | "active" | "retrying" | "unavailable";
-  /** Structured Direct P2P diagnostics (failure reason, transport mode, RTT comparison, retry countdown). */
+  /** Direct setup progress, idle state, failure reason, transport mode, RTT comparison and retry deadline. */
   directDiagnostics?: DirectPathDiagnostics | undefined;
   allowNatTraversal?: boolean;
   observations: RouteObservation[];
@@ -1809,6 +1809,8 @@ export function createHostDirectoryStore(
         path,
         directState,
         directDiagnostics?.state,
+        directDiagnostics?.stage,
+        directDiagnostics?.idle,
         directDiagnostics?.reason,
         directDiagnostics?.natProfile,
         directDiagnostics?.transportMode,
@@ -3000,6 +3002,8 @@ export function createHostDirectoryStore(
       const healthSig = [
         t.path(),
         t.directState(),
+        diag?.stage,
+        diag?.idle,
         diag?.reason,
         diag?.transportMode,
         diag?.retryAt,
@@ -3250,6 +3254,8 @@ export function createHostDirectoryStore(
       entry.transport?.stop();
     }
     entry.dispose = () => {
+      clearTimeout(idleBgTimers.get(key));
+      idleBgTimers.delete(key);
       if (saveTreeTimer !== null) {
         clearTimeout(saveTreeTimer);
         saveTreeTimer = null;
@@ -3259,6 +3265,7 @@ export function createHostDirectoryStore(
       disposeBase();
     };
     checkExpiry();
+    if (activeHostKeys !== null) syncBackgroundIdleTimer(entry);
     if (enabled && running && !suspended) {
       transport.start();
       entry.store.start();
@@ -3732,29 +3739,23 @@ export function createHostDirectoryStore(
     );
   }
 
-  function syncBackgroundIdleTimers(): void {
-    for (const [key, entry] of entries) {
-      if (!entry.transport) continue;
-      const isActive = activeHostKeys === null || activeHostKeys.has(key) || Boolean(lastObservedByEntry.get(entry));
-      const existingTimer = idleBgTimers.get(key);
-      if (isActive) {
-        if (existingTimer !== undefined) {
-          clearTimeout(existingTimer);
-          idleBgTimers.delete(key);
-        }
-        entry.transport.setBackgroundIdle?.(false);
-      } else if (existingTimer === undefined && !disposed) {
-        idleBgTimers.set(
-          key,
-          setTimeout(() => {
-            idleBgTimers.delete(key);
-            if (!disposed && entries.get(key) === entry) {
-              entry.transport?.setBackgroundIdle?.(true);
-            }
-          }, IDLE_SIBLING_BG_MS),
-        );
-      }
+  function syncBackgroundIdleTimer(entry: Entry, wake = false): void {
+    const { key, transport } = entry;
+    if (!transport || disposed) return;
+    const isActive = activeHostKeys === null || activeHostKeys.has(key) || Boolean(lastObservedByEntry.get(entry));
+    if (isActive || wake) {
+      clearTimeout(idleBgTimers.get(key));
+      idleBgTimers.delete(key);
+      transport.setBackgroundIdle(false);
     }
+    if (isActive || idleBgTimers.has(key)) return;
+    idleBgTimers.set(
+      key,
+      setTimeout(() => {
+        idleBgTimers.delete(key);
+        if (!disposed && entries.get(key) === entry) transport.setBackgroundIdle(true);
+      }, IDLE_SIBLING_BG_MS),
+    );
   }
 
   const directory: HostDirectory = {
@@ -3922,12 +3923,16 @@ export function createHostDirectoryStore(
     },
     async retryDirect(key) {
       const entry = entries.get(key);
-      await entry?.transport?.retryDirect?.();
+      if (!entry?.enabled || !entry.transport || disposed || suspended) return;
+      // Renew only this Host's idle window. The transport still enforces
+      // visibility, traversal consent and fresh authorization.
+      syncBackgroundIdleTimer(entry, true);
+      await entry.transport.retryDirect();
       publish();
     },
     setActiveHostKeys(keys) {
       activeHostKeys = new Set(keys);
-      syncBackgroundIdleTimers();
+      for (const entry of entries.values()) syncBackgroundIdleTimer(entry);
     },
     setLowBandwidthMode(mode) {
       if (currentLowBandwidthMode === mode) return;
@@ -9270,6 +9275,7 @@ export function createHostDirectoryStore(
         for (const entry of entries.values()) {
           if (lastObservedByEntry.get(entry) === "*") continue;
           lastObservedByEntry.set(entry, "*");
+          if (activeHostKeys !== null) syncBackgroundIdleTimer(entry);
           entry.store.setObservedAgents?.(null);
         }
         return;
@@ -9288,6 +9294,7 @@ export function createHostDirectoryStore(
         const nextKey = focusKey(ids);
         if (lastObservedByEntry.get(entry) === nextKey) continue;
         lastObservedByEntry.set(entry, nextKey);
+        if (activeHostKeys !== null) syncBackgroundIdleTimer(entry);
         entry.store.setObservedAgents?.(ids);
       }
     },
