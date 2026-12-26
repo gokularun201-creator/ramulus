@@ -48,7 +48,7 @@ import {
   systemPreferences,
   type WebContents,
 } from "electron";
-import { createDesktopBrowserController } from "./browser.ts";
+import { createDesktopBrowserController, guardBrowserSubframeBadges } from "./browser.ts";
 import { type DesktopBrowserBridgeHandle, startDesktopBrowserBridge } from "./browser-bridge.ts";
 import { configureBrowserWebAuthn } from "./browser-webauthn.ts";
 import { createEmbeddedComputerController } from "./computer.ts";
@@ -2219,6 +2219,7 @@ handle("ramulus:consume-pending-deep-links", (win) => {
   });
 });
 
+app.on("web-contents-created", (_event, contents) => guardBrowserSubframeBadges(contents));
 browserController.registerHandlers();
 
 function createWindow(record = newRecord("workbench"), background = false, preferencesFrom?: string): BrowserWindow {
@@ -2930,9 +2931,9 @@ if (gotSingleInstanceLock) {
     await webAuthnReady;
     if (quitting) return;
     if (process.platform === "darwin") {
-      // Older desktop builds could leave a numeric badge on the Dock tile.
-      app.dock?.setBadge("");
-      app.on("activate", () => app.dock?.setBadge(""));
+      // Reset both Electron's numeric count and the Dock label left by older builds.
+      app.setBadgeCount(0);
+      app.on("activate", () => app.setBadgeCount(0));
       nativeTheme.on("updated", () => {
         const reduced = nativeTheme.prefersReducedTransparency;
         for (const { win } of content.ordered()) windowMaterials.get(win)?.update(reduced);
