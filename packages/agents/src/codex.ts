@@ -244,7 +244,7 @@ export function codexPermissionMode(
 
 const CLIENT_INFO = { name: "ramulus", title: "Ramulus", version: "0.0.0" };
 
-async function initialize(rpc: JsonRpcConnection, experimentalApi = false, timeoutMs = 15_000): Promise<JsonObject> {
+async function initialize(rpc: JsonRpcConnection, experimentalApi = false, timeoutMs = 45_000): Promise<JsonObject> {
   const result = await rpc.request(
     "initialize",
     { clientInfo: CLIENT_INFO, capabilities: { experimentalApi, requestAttestation: false } },
@@ -267,7 +267,7 @@ function isUnsupportedExperimentalApiError(error: unknown): boolean {
 
 async function initializeWithExperimentalFallback(
   rpc: JsonRpcConnection,
-  timeoutMs = 15_000,
+  timeoutMs = 45_000,
 ): Promise<{ result: JsonObject; experimentalApi: boolean }> {
   try {
     return { result: await initialize(rpc, true, timeoutMs), experimentalApi: true };
