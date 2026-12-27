@@ -785,7 +785,11 @@ export const isolateHermesDiscovery: IsolateAcpDiscovery = async (directory, cwd
   // Catalog discovery starts in the disposable directory. Resolve relative native
   // settings against the original launch directory before changing HERMES_HOME.
   const base = cwd === directory ? process.cwd() : cwd;
-  const source = resolve(base, env.HERMES_HOME?.trim() || join(env.HOME || env.USERPROFILE || homedir(), ".hermes"));
+  const fallback =
+    process.platform === "win32" && env.LOCALAPPDATA
+      ? join(env.LOCALAPPDATA, "hermes")
+      : join(env.HOME || env.USERPROFILE || homedir(), ".hermes");
+  const source = resolve(base, env.HERMES_HOME?.trim() || fallback);
   const tools = resolve(base, env.HERMES_RUNTIME_DIR?.trim() || join(source, "tools"));
   const runtime = await realpath(tools).catch((error: unknown) => {
     if (!isMissing(error)) throw error;

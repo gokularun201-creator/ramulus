@@ -2,7 +2,7 @@ import type { StartOptions } from "@ramulus/core";
 import { isLoopbackUrl } from "./native-gateways.ts";
 
 // HTTP clients differ on whether an IPv6 literal retains its URL brackets.
-const LOOPBACK = "127.0.0.1,localhost,::1,[::1]";
+const LOOPBACK = "127.0.0.1,localhost,::1";
 
 function proxyExclusions(source: NodeJS.ProcessEnv | undefined) {
   if (!source) return;

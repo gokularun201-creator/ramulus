@@ -3223,7 +3223,8 @@ const rawAdditionalAcpAgents: readonly AcpAgentConfig[] = [
       const explicitHermesHome = env.HERMES_HOME?.trim() || "";
       const home = env.HOME || homedir();
       const xdgConfig = env.XDG_CONFIG_HOME?.trim() || join(home, ".config");
-      const hermesDirs = explicitHermesHome ? [explicitHermesHome] : [join(home, ".hermes"), join(xdgConfig, "hermes")];
+      const winHome = process.platform === "win32" && env.LOCALAPPDATA ? [join(env.LOCALAPPDATA, "hermes")] : [];
+      const hermesDirs = explicitHermesHome ? [explicitHermesHome] : [...winHome, join(home, ".hermes"), join(xdgConfig, "hermes")];
       const accounts: AccountSummary[] = [];
       const addAccount = (
         provider: string,
